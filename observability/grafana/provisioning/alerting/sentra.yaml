@@ -1,0 +1,45 @@
+# Sentra's alert rules, loaded by Grafana at start (ticket 27).
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: Sentra pipeline
+    folder: Sentra
+    interval: 10s
+    rules:
+      # A worker falls behind: its consumer group has more unread messages than it should, for longer than a burst lasts.
+      # Read by the collector straight from Kafka, so it fires also when the worker is not running at all.
+      - uid: sentra-consumer-lag
+        title: Sentra consumer lag
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum by (group) (kafka_consumer_group_lag_sum_ratio{group=~"sentra-.*"})
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [20] }
+        for: 20s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: "Consumer group {{ $labels.group }} is {{ $values.B }} messages behind."
+          description: "Its worker is stopped or slower than the messages arriving. The pipeline dashboard shows which topic."

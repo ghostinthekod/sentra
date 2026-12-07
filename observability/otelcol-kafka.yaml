@@ -1,0 +1,16 @@
+# Added to the collector of the grafana/otel-lgtm container (ticket 27): it asks Kafka for the lag of every Sentra
+# consumer group, so the lag is known even while the worker that should read is stopped.
+receivers:
+  kafka_metrics:
+    brokers: ["${env:SENTRA_KAFKA_BROKERS}"]
+    protocol_version: 3.7.0
+    collection_interval: 5s
+    scrapers: [consumers]
+    group_match: "sentra-.*"
+
+service:
+  pipelines:
+    metrics/kafka:
+      receivers: [kafka_metrics]
+      processors: [batch]
+      exporters: [otlp_http/metrics]

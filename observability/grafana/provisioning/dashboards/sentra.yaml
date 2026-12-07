@@ -1,0 +1,10 @@
+# Loads Sentra's dashboards from the files under observability/grafana/dashboards (ticket 27).
+apiVersion: 1
+
+providers:
+  - name: Sentra
+    folder: Sentra
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /otel-lgtm/sentra/dashboards
