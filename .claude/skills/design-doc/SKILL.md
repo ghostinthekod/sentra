@@ -18,6 +18,7 @@ The design documents are a small site: an overview that is the map, and one page
 | `docs/design/src/_layout.html` | Shared look, contents rail and diagram viewer. Changing it restyles every page. |
 | `docs/design/diagrams/<name>.d2` | Source of a diagram. |
 | `docs/design/<name>.html` | Generated, self-contained output. Rebuilt on every build; hand edits are lost. |
+| `docs/design/index.html` | Generated contents: every page by its `kind`, with the first sentence of its lead, and every ADR with its status. A new page appears there by itself; `index` is not a name for a source page. |
 
 Build with `node tools/build-design-docs.mjs`. It fails on a diagram that does not compile, a link to a page that does not exist, and an ADR number with no file.
 

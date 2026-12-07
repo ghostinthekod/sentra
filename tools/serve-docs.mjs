@@ -15,7 +15,7 @@ const types = {
 createServer(async (req, res) => {
   try {
     const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    if (path === '/') { res.writeHead(302, { Location: '/design/system-overview.html' }); res.end(); return; }
+    if (path === '/') { res.writeHead(302, { Location: '/design/index.html' }); res.end(); return; }
     const file = normalize(join(root, path));
     if (!file.startsWith(root + sep) || !(await stat(file)).isFile()) throw new Error('not a file in docs');
     res.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream' });

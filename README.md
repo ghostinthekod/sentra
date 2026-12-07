@@ -84,7 +84,7 @@ Then open:
 
 - **User guide**, how to use Sentra, with screenshots: http://localhost:4173/user-guide/index.html
 - **Developer tutorial**, a walk through the code: http://localhost:4173/tutorial/index.html
-- **Design documents**, with clickable diagrams: http://localhost:4173/design/system-overview.html
+- **Design documents**, with clickable diagrams: http://localhost:4173/design/index.html
 - **Architecture decisions**: [`docs/adr/`](docs/adr)
 
 ## Repository layout
