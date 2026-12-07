@@ -1,0 +1,101 @@
+<!--
+title: Live incident list and test alerts
+kind: Design document
+status: accepted
+updated: 2026-12-07
+module: Analyst, Web
+adrs: 0001, 0002, 0007, 0014, 0018, 0019
+up: web-app.html
+-->
+<p class="lead">A user of the web app picks a tenant and a scenario, sends it, and watches the incident appear in a list and change state without reloading. The Analyst API keeps the list from the incident facts on <code>sentra.incidents</code> and pushes every change to the tenant's browsers through SignalR. The trade-off: the list is a copy that lags the Incidents module by the time a message takes, and a push reaches only browsers connected to the replica that handled the message.</p>
+
+<h2>Context</h2>
+<p>Until now Sentra had no screen. The Analyst API lists open escalations and held response actions, but not incidents. Ticket 23 is the first slice of the web app: test alerts in, a live incident list out. ADR 0018 puts the list in the Analyst module; ADR 0019 chooses React, TypeScript and Vite. When it was built nobody signed in: the user picked the tenant in the app and the APIs trusted the tenant in the address. Sign-in came later (<a href="./sign-in.html">sign-in</a>).</p>
+
+<h2>Goals and non-goals</h2>
+<ul>
+  <li>The Aspire host starts the web app next to the services, and the app reaches both APIs.</li>
+  <li>Sending a scenario posts its alerts to the Ingestion API, as a real alert source would.</li>
+  <li>The list shows each incident of the tenant, newest first, with its entity, state and verdict.</li>
+  <li>A change to an incident reaches an open list through SignalR, without a reload or polling.</li>
+  <li>After a dropped connection the app reconnects and loads the list again.</li>
+  <li>The app's API types are generated from the OpenAPI descriptions of the two APIs.</li>
+</ul>
+<p>Not in this step:</p>
+<ul>
+  <li>The incident's alerts, reasons and agent trail (ticket 24), approvals (ticket 25), metrics (ticket 26), sign-in (ticket 28).</li>
+  <li>Paging, search or history: the list is the tenant's hundred newest incidents.</li>
+  <li>More than one replica of the Analyst API with live updates (ticket 30).</li>
+</ul>
+
+<h2>Structure</h2>
+<figure class="diagram" data-d2="diagrams/incident-list-structure.d2">
+  <figcaption>Figure 1. The parts that make the list live. The browser talks only to the Vite server, which forwards to the two APIs.</figcaption>
+</figure>
+<div class="table"><table>
+  <tr><th>Project</th><th>New in it</th></tr>
+  <tr><td>Sentra.Analyst.Domain</td><td><code>Incident</code>, the module's own record of an incident, and <code>Verdict</code></td></tr>
+  <tr><td>Sentra.Analyst.Application</td><td><code>IncidentFactsHandler</code> for the incident facts, the ports <code>IIncidentRepository</code>, <code>IIncidentList</code> (the query) and <code>IIncidentListeners</code> (the push), <code>ListedIncident</code>, and <code>IncidentListAnnouncer</code>, which reads the changed incident as listed and pushes it</td></tr>
+  <tr><td>Sentra.Analyst.Infrastructure</td><td>the table <code>analyst.incidents</code> with the tenant filter, the repository and the list query</td></tr>
+  <tr><td>Sentra.Analyst.Host</td><td><code>GET /tenants/{tenantId}/incidents</code>, the hub <code>/hubs/incidents</code>, the SignalR implementation of <code>IIncidentListeners</code>, the OpenAPI description. The hub is an endpoint, and what sends through it sits next to it: so Infrastructure needs no reference to ASP.NET Core.</td></tr>
+  <tr><td>Sentra.Ingestion</td><td>the OpenAPI description</td></tr>
+  <tr><td>Sentra.Web (new, Node)</td><td>the React app: tenant and scenario picker, incident list, the generated API types</td></tr>
+  <tr><td>Sentra.AppHost</td><td>starts the web app and hands it the addresses of the two APIs</td></tr>
+</table></div>
+
+<h2>Behaviour</h2>
+<figure class="diagram" data-d2="diagrams/incident-list-flow.d2">
+  <figcaption>Figure 2. From a click on "send" to a row that appears and changes.</figcaption>
+</figure>
+<ul>
+  <li><b>Sending a scenario.</b> The app posts each alert of the scenario to <code>POST /tenants/{tenantId}/alerts</code>, one after the other. Each run adds a short run id to the source alert ids, so a second click sends new alerts, not duplicates. The app shows what the Ingestion API answered per alert.</li>
+  <li><b>Keeping the list.</b> <code>IncidentFactsHandler</code> handles <code>IncidentOpened</code>, <code>IncidentTriaged</code> and <code>IncidentAutoResolved</code>. Each loads the module's <code>Incident</code>, or creates it from what the fact carries when the opening was never seen, applies the fact and commits. A fact that changes nothing, such as a duplicate, is not committed and not pushed.</li>
+  <li><b>The state shown.</b> The list item is put together when it is read: an incident with a closed escalation is closed and shows the outcome; with an open escalation it is escalated; auto-resolved when the fact said so; otherwise open. The escalation is in the same schema, so no message is needed for it.</li>
+  <li><b>The push.</b> After a commit that changed what the list shows, the handler or use case asks <code>IncidentListAnnouncer</code>, which reads the incident as listed and sends it to the SignalR group of its tenant. This happens for the three facts, for an escalation that opens and for one that is closed. A failed push is logged and does not fail the message: the list in the store is right, and a reload shows it.</li>
+  <li><b>An opening never seen.</b> An incident first heard of through its verdict or its auto-resolution is listed with the time of that fact as its opening time: the fact does not carry the real one, and the opening will not come later, since facts about one entity arrive in order.</li>
+  <li><b>The browser.</b> The app joins its tenant's group on the hub, then loads the list over HTTP; a change told while the list is on its way is applied on top of it. Each pushed incident replaces the row with the same id or is added on top.</li>
+  <li><b>One origin.</b> The browser talks to the app's dev server only, which passes <code>/api/ingestion</code> and <code>/api/analyst</code>, the hub included, on to the two APIs. Their addresses come from the Aspire host. So the APIs need no CORS rules.</li>
+  <li><b>Generated types.</b> A test of each API compares its OpenAPI description with the copy checked in under <code>src/Sentra.Web/openapi</code>. <code>npm run generate</code>, which runs before the dev server, the build and the tests, writes the TypeScript types from those copies, and the type check fails the app's tests when the app and an API disagree.</li>
+  <li><b>A dropped connection.</b> The SignalR client reconnects by itself and keeps trying for as long as the page is open. When it is back, the app joins the group again and loads the list again, because pushes were missed while it was away. While it is away the app says so. A connection that never came up, a hub that did not answer the request to watch, and a list the API refused or that could not be fetched are each tried again by the app after a pause.</li>
+  <li><b>Changes out of order.</b> Two changes to one incident can reach the browser in the wrong order, and a list can arrive after a newer one was asked for. The app keeps the row that changed later and only the list it asked for last.</li>
+  <li><b>The Ingestion API cannot be reached.</b> The app says so, shows no results for that run, and the user can send again.</li>
+  <li><b>Duplicates and order.</b> The listener is sequential per key and has the durable inbox, as for every message (ADR 0002). Applying a fact twice changes nothing the second time.</li>
+  <li><b>One tenant.</b> The handlers enter the tenant on the message; the endpoint enters the tenant in the address; the hub puts a connection in the group of the tenant it names. Until sign-in exists, nothing stops a browser from naming another tenant.</li>
+</ul>
+
+<h2>Domain model</h2>
+<p><b>Incident</b> (Analyst module): the incident's id, tenant and entity, when it opened, its latest verdict with confidence, when it was auto-resolved, and when it last changed. It is not the Incidents module's aggregate and decides nothing about triage (ADR 0014).</p>
+<ul>
+  <li><code>Open</code> creates it. <code>RecordTriage</code> and <code>MarkAutoResolved</code> answer whether they changed anything.</li>
+  <li>A triage with the time of the one already recorded, or a resolution it already has, changes nothing.</li>
+  <li>What it keeps beyond the list, alerts, reasons and trail, is in the <a href="./incident-detail.html">incident detail</a> design.</li>
+  <li>It raises no domain events: nothing outside the module reacts to the list.</li>
+</ul>
+
+<h2>Messages</h2>
+<div class="table"><table>
+  <tr><th>Message</th><th>Topic</th><th>Key</th><th>Publisher</th><th>New consumer</th></tr>
+  <tr><td>IncidentOpened</td><td>sentra.incidents</td><td>tenant:kind:entity</td><td>Pipeline Worker</td><td>Analyst API, <code>IncidentFactsHandler</code></td></tr>
+  <tr><td>IncidentTriaged</td><td>sentra.incidents</td><td>tenant:kind:entity</td><td>Pipeline Worker</td><td>Analyst API, <code>IncidentFactsHandler</code></td></tr>
+  <tr><td>IncidentAutoResolved</td><td>sentra.incidents</td><td>tenant:kind:entity</td><td>Pipeline Worker</td><td>Analyst API, <code>IncidentFactsHandler</code></td></tr>
+</table></div>
+<p>No new message between modules. To the browser the hub sends each fact under its name between modules (<code>IncidentOpened</code>, <code>IncidentTriaged</code>, <code>IncidentAutoResolved</code>, ...), each with the incident as listed from now on; the browser calls <code>WatchTenant</code> with a tenant id.</p>
+
+<h2>Alternatives considered</h2>
+<ul>
+  <li><b>The list in a Projections module, or served by the Incidents module.</b> See ADR 0018.</li>
+  <li><b>Handle <code>IncidentEscalated</code> and <code>EscalationClosed</code> in the list too.</b> For: the list would be built from facts only. Against: <code>IncidentEscalated</code> already has a handler that opens the escalation, and two handlers of one message would change two aggregates in one transaction. The escalation is in the same schema, so the list reads it.</li>
+  <li><b>Push "something changed" and let the browser load the list again.</b> For: nothing to keep in step on the client. Against: a request per change per open browser.</li>
+  <li><b>The browser calls the APIs directly, with CORS.</b> For: no forwarding. Against: two more settings to get right per environment; the Vite server forwards in development, and deployment decides for Azure (<a href="./azure-deployment.html">Azure deployment</a>).</li>
+  <li><b>Read the scenarios from an endpoint.</b> For: one catalogue. Against: neither API is the place for test scenarios. The app has its own copy as a JSON file, and a test of the simulator fails when the two differ.</li>
+</ul>
+
+<h2>Risks and open questions</h2>
+<ul>
+  <li>The list and the alerts it sends answer only for the tenants the signed-in analyst's roles name (<a href="./sign-in.html">sign-in</a>). A local run turns sign-in off.</li>
+  <li>Live updates work with one replica of the Analyst API. The Kubernetes chart runs one replica of it; a second needs a SignalR backplane, which neither deployment has.</li>
+  <li>An Analyst API whose consumer group already read past old incidents does not list them.</li>
+  <li>The app's tests run with <code>npm test</code> in <code>src/Sentra.Web</code>, not with <code>dotnet test</code>.</li>
+  <li>Vite does not work in a folder whose path contains <code>#</code>: the dev server answers, but serves the scripts untransformed and the page stays empty, and Vitest finds no test file. Verified on a checkout under <code>event-driven-c#</code>; a copy of the app outside that folder works.</li>
+  <li>The reload after a dropped connection is covered by the app's tests. In the browser it was seen to say "Reconnecting…"; the list that came back was loaded by a page reload of the dev server's own client, not by the app.</li>
+</ul>

@@ -1,0 +1,54 @@
+<!--
+title: Grafana stack
+kind: Component
+status: draft
+updated: 2026-12-07
+module: none
+adrs: 0008, 0023
+up: system-overview.html
+-->
+<p class="lead">The control room. One container with Grafana, Prometheus, Tempo and Loki that every host sends its telemetry to, with a dashboard of the pipeline and an alarm that goes off when a worker falls behind.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li>Receives traces, metrics and logs from every .NET host, beside the Aspire dashboard, which keeps getting them too.</li>
+  <li>Reads Kafka itself for the consumer lag of every Sentra consumer group: how many messages a worker still has to read.</li>
+  <li>Shows the <b>Sentra pipeline</b> dashboard: alerts accepted per second, messages handled per host, consumer lag per group, triage duration (median and 95th percentile), and verdicts per minute by verdict and by who decided.</li>
+  <li>Fires the <b>Sentra consumer lag</b> alert when a group is more than 20 messages behind for 20 seconds.</li>
+  <li>Keeps nothing between runs except what is in the repository: the dashboard and the alert rule are files.</li>
+</ul>
+
+<h2>How it works</h2>
+<p>The one idea that matters most: the lag is measured from the outside. A worker that has stopped reports nothing about itself, and that is exactly when the alert must fire. So the collector inside the Grafana container asks Kafka every five seconds how far each group is behind, and Grafana alerts on that (ADR 0023).</p>
+
+<figure class="diagram" data-d2="diagrams/grafana-stack.d2">
+  <figcaption>Figure 1. Hosts send telemetry; the collector reads the lag from Kafka; Grafana draws and alerts.</figcaption>
+</figure>
+
+<p>Everything is set up by the AppHost from the folder <code>observability/</code>:</p>
+<div class="table"><table>
+  <tr><th>File</th><th>What it sets up</th></tr>
+  <tr><td><code>otelcol-kafka.yaml</code></td><td>The collector's Kafka receiver, added to the image's own collector config</td></tr>
+  <tr><td><code>grafana/dashboards/sentra-pipeline.json</code></td><td>The pipeline dashboard</td></tr>
+  <tr><td><code>grafana/provisioning/dashboards/sentra.yaml</code></td><td>Tells Grafana to load the dashboards folder</td></tr>
+  <tr><td><code>grafana/provisioning/alerting/sentra.yaml</code></td><td>The consumer lag alert rule</td></tr>
+</table></div>
+<p>A host sends to Grafana when <code>Telemetry:GrafanaOtlpEndpoint</code> is set; the AppHost sets it for each host. Without it, as in Azure, the host sends only to the collector named by <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>. Metrics go to Grafana every 5 seconds, not the exporter's default of once a minute: the panels take rates over one minute, which need two samples or more in it.</p>
+
+<h2>Technology behind the scenes</h2>
+<div class="table"><table>
+  <tr><th>Technology</th><th>What it is</th><th>Why it is used here</th></tr>
+  <tr><td><code>grafana/otel-lgtm</code> 0.42.0</td><td>Grafana, Prometheus, Tempo, Loki and an OpenTelemetry Collector in one image</td><td>One container instead of five (ADR 0008); pinned because the files rely on its layout</td></tr>
+  <tr><td>OpenTelemetry Collector <code>kafka_metrics</code> receiver</td><td>Reads consumer group offsets and partition ends from Kafka</td><td>Lag known even when the worker is down (ADR 0023)</td></tr>
+  <tr><td>Grafana provisioning</td><td>Dashboards and alert rules loaded from files at start</td><td>Reviewed and versioned like code, never clicked together</td></tr>
+  <tr><td><code>System.Diagnostics.Metrics</code> histogram</td><td>.NET's built-in metrics API</td><td>The triage duration, with the tenant, the verdict and who decided as labels</td></tr>
+  <tr><td>Wolverine's meter</td><td>Counters and timings Wolverine records per message type</td><td>Throughput per host without code of our own</td></tr>
+</table></div>
+
+<h2>When things go wrong</h2>
+<ul>
+  <li><b>A worker is stopped while messages keep arriving:</b> its group's lag grows and the alert fires after 20 seconds above 20 messages.</li>
+  <li><b>A new consumer group:</b> lag is known only on partitions the group has read once, so right after a first start it reads low (ADR 0023).</li>
+  <li><b>The Grafana container is not running:</b> the hosts drop what they cannot send; the Aspire dashboard still gets everything.</li>
+  <li><b>A dashboard was changed in the UI:</b> the change is lost at the next start; change the file instead.</li>
+</ul>

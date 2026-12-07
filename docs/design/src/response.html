@@ -1,0 +1,105 @@
+<!--
+title: Response module
+kind: Design document
+status: draft
+updated: 2026-12-07
+module: Response
+adrs: 0001, 0002, 0007, 0009, 0010, 0013, 0014, 0015
+up: response-worker.html
+-->
+<p class="lead">The Response module decides whether Sentra may change a tenant's environment. When triage calls an incident malicious, the Pipeline Worker asks for a response action; this module creates the <code>ResponseAction</code>, asks the tenant's guardrail policy, and stores and announces the decision: approved, blocked, or held for a human. The main trade-off: a tenant without a policy of its own has every action held, so nothing runs unasked, at the price of an analyst's time.</p>
+
+<h2>Context</h2>
+<p>The Incidents module ends with a verdict. A malicious one calls for an answer in the tenant's environment: isolate the device, disable the user. Such a change can hurt the customer, so each tenant sets rules for it. ADR 0015 runs the life of an action as one message handler per transition on the <code>ResponseAction</code>. This page covers the decision that is made at once; a held action goes on in the <a href="./approval.html">approval</a> page.</p>
+
+<h2>Goals and non-goals</h2>
+<ul>
+  <li>The first malicious verdict of an incident requests one response action, however often the incident is called malicious and however often the message is delivered.</li>
+  <li>Each tenant has a guardrail policy. It approves, blocks or holds an action, and says why.</li>
+  <li>The decision and its reason are stored with the action.</li>
+  <li>Every outcome is announced as an event. A blocked action is an expected outcome, not an error.</li>
+  <li>The Aspire host starts the Response Worker.</li>
+</ul>
+<p>Not in this step:</p>
+<ul>
+  <li>An analyst approving or rejecting a held action, and the timeout that expires it: see the <a href="./approval.html">approval</a> page.</li>
+  <li>Running an approved action and the audit log: see the <a href="./execution.html">execution</a> page.</li>
+  <li>A way for a tenant to edit its policy. Policies are rows in the database for now.</li>
+</ul>
+
+<h2>Structure</h2>
+<figure class="diagram" data-d2="diagrams/response-structure.d2">
+  <figcaption>Figure 1. The layers of the Response module.</figcaption>
+</figure>
+<div class="table"><table>
+  <tr><th>Project</th><th>Holds</th></tr>
+  <tr><td>Sentra.Response.Domain</td><td><code>ResponseAction</code>, <code>GuardrailPolicy</code>, <code>GuardrailDecision</code>, <code>AnalystId</code>, <code>ApprovalResult</code>, their ids and enums, the events for the three outcomes</td></tr>
+  <tr><td>Sentra.Response.Application</td><td><code>RequestResponseActionHandler</code>, <code>ApprovalDecidedHandler</code>, the ports <code>IResponseActionRepository</code>, <code>IGuardrailPolicyRepository</code> and <code>IResponseUnitOfWork</code>, the translation from and to the messages</td></tr>
+  <tr><td>Sentra.Response.Infrastructure</td><td><code>ResponseDbContext</code> (schema <code>response</code>), the repositories, the unit of work, the Kafka listener and publisher</td></tr>
+  <tr><td>Sentra.Response.Host</td><td>Composition root of the Response Worker: configuration, migrations at startup</td></tr>
+</table></div>
+
+<h2>Behaviour</h2>
+<figure class="diagram" data-d2="diagrams/response-decision.d2">
+  <figcaption>Figure 2. From the request to the announced decision.</figcaption>
+</figure>
+<ul>
+  <li><b>Requested once.</b> The <code>Incident</code> remembers when a response was first requested (<code>ResponseRequestedAt</code>) and raises the event <code>ResponseActionRequested</code> only then. The Pipeline Worker sends it on as the command <code>RequestResponseAction</code>.</li>
+  <li><b>Which action.</b> The request names the incident's entity, not an action. This module chooses: a device is isolated, a user is disabled.</li>
+  <li><b>The policy.</b> The handler loads the tenant's policy. A tenant without one gets the policy that holds everything.</li>
+  <li><b>The decision.</b> A protected entity is never acted on: blocked. Otherwise the rule for the kind of action decides: approve, block or hold. The decision carries a reason in words.</li>
+  <li><b>One transaction.</b> The action, with decision and reason, and the outgoing message are saved together through Wolverine's outbox (ADR 0010).</li>
+  <li><b>One tenant per message.</b> The handler enters the request's tenant through the port <code>ITenantScope</code> before its first query. The <code>DbContext</code>, created for that message, carries a global query filter on the entered tenant for response actions and guardrail policies (ADR 0007). Every repository query still names its tenant; the filter is the net under it. A query before a tenant is entered throws, so a handler that forgets fails its message instead of reading every tenant's rows. Dead letters are in Wolverine's store, not in the <code>DbContext</code>, so the filter does not touch them.</li>
+  <li><b>Duplicate delivery.</b> The durable inbox skips a message id it has handled. As a second line the handler creates no action when the incident has one, and a unique index on tenant and incident refuses a second row; that message fails, is tried again like any other failure, and finds the first.</li>
+  <li><b>Failures.</b> A message that breaks the contract is set aside at once; any other failure is retried three times and then set aside, as in the Analyst API. The dead letters stay in this worker's own store (ADR 0013).</li>
+  <li><b>Order.</b> The listener handles <code>sentra.responses</code> sequentially (ADR 0002). The worker reads its own three announcements there and passes them over.</li>
+</ul>
+
+<h2>Domain model</h2>
+<figure class="diagram" data-d2="diagrams/response-domain.d2">
+  <figcaption>Figure 3. The response action and the policy that decides on it.</figcaption>
+</figure>
+<p><b>ResponseAction</b> (aggregate root): a change to the tenant's environment asked for by a malicious incident.</p>
+<ul>
+  <li>It belongs to one tenant and one incident, and targets that incident's entity.</li>
+  <li>Its kind follows from the target: isolate a device, disable a user.</li>
+  <li>It is created with the policy's decision and never without one: status <code>Approved</code>, <code>Blocked</code> or <code>AwaitingApproval</code>, with the reason.</li>
+  <li>While it awaits approval an analyst approves or rejects it, once. In any other status it refuses and says so.</li>
+  <li>The policy it is decided by must be the policy of its own tenant.</li>
+</ul>
+<p>Events: <code>ResponseActionApproved</code>, <code>ResponseActionBlocked</code> or <code>ResponseActionHeld</code>, one of them when the action is created; <code>ResponseActionApproved</code> or <code>ResponseActionBlocked</code> again when an analyst decides on a held one.</p>
+<p><b>GuardrailPolicy</b> (aggregate root): one tenant's rules for response actions.</p>
+<ul>
+  <li>A rule per kind of action: approve, block, or hold for approval.</li>
+  <li>A list of protected entities, which no action may target.</li>
+  <li><code>HoldEverything</code> is the policy of a tenant that has set none.</li>
+</ul>
+<p><b>GuardrailDecision</b> (value object): the outcome and a reason that is not blank.</p>
+
+<h2>Messages</h2>
+<div class="table"><table>
+  <tr><th>Message</th><th>Topic</th><th>Key</th><th>Publisher</th><th>Consumers</th></tr>
+  <tr><td>RequestResponseAction</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Pipeline Worker</td><td>Response Worker (consumer group <code>sentra-response</code>)</td></tr>
+  <tr><td>ResponseActionApproved</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Response Worker</td><td>none; the worker executes through its own command, not by reading the topic (ADR 0016)</td></tr>
+  <tr><td>ResponseActionBlocked</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Response Worker</td><td>none yet</td></tr>
+  <tr><td>ApprovalDecided</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Analyst API</td><td>Response Worker</td></tr>
+  <tr><td>ResponseActionHeld</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Response Worker</td><td>Analyst API (consumer group <code>sentra-analyst</code>)</td></tr>
+</table></div>
+
+<h2>Alternatives considered</h2>
+<ul>
+  <li><b>The Response module reacts to <code>IncidentTriaged</code></b> instead of a request of its own. For: Incidents stays unchanged. Against: this module would have to know which verdicts call for a response and whether the incident already asked, which is the Incidents module's rule. The same choice was made for escalations.</li>
+  <li><b>The request names the action.</b> For: the Response module only decides. Against: Incidents would have to know what can be done to a tenant's environment.</li>
+  <li><b>A tenant without a policy has its actions approved, or blocked.</b> For approving: the pipeline answers threats unattended from the first day. Against: Sentra would change an environment whose owner never agreed to it. For blocking: the safest. Against: a real threat is left without an answer and nobody is asked.</li>
+  <li><b>Create the action first and decide in a second step.</b> For: one transition per message, like the later ones. Against: nothing can happen between the two here.</li>
+</ul>
+
+<h2>Risks and open questions</h2>
+<ul>
+  <li>Nothing writes guardrail policies outside the tests, so until a tenant can set one every action is held.</li>
+  <li>The action does not follow the incident: a later benign verdict does not withdraw it.</li>
+  <li>A protected entity is matched exactly, capitals included: a policy that protects <code>DC-01</code> does not block an action on <code>dc-01</code>. Still open, now that approved actions run.</li>
+  <li>A new consumer group starts at the oldest message. The executor does not read the topic: it runs on the worker's own command (ADR 0016), so reading the topic again does not by itself carry out an action again.</li>
+  <li>The Response domain has its own <code>TenantId</code> and <code>Entity</code>, and the Application layer its own <code>OutgoingMessage</code>, as copies (ADR 0014).</li>
+  <li>The glossary in <code>CLAUDE.md</code> names "guardrail policy" and "response action"; "protected entity" is new.</li>
+</ul>

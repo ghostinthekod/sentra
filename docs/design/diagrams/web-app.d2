@@ -1,0 +1,19 @@
+direction: right
+classes: {
+  part: {style: {border-radius: 8}}
+}
+app: React web app {
+  style.border-radius: 12
+  fire: Send test alerts {class: part}
+  list: Incident list, live {class: part; link: ./incident-list.html}
+  detail: Incident detail + agent trail {class: part; link: ./incident-detail.html}
+  approve: Approvals with countdown {class: part; link: ./approvals-screen.html}
+  dash: Tenant metrics {class: part}
+}
+ing: Ingestion API {class: part; link: ./ingestion-api.html}
+api: Analyst API {class: part; link: ./analyst-api.html}
+app.fire -> ing: POST alerts
+app.list <-> api: REST + SignalR
+app.detail -> api: REST
+app.approve <-> api: REST + SignalR
+app.dash -> api: REST

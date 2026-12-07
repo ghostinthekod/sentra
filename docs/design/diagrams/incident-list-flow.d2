@@ -1,0 +1,17 @@
+shape: sequence_diagram
+app: Web app
+ing: Ingestion API
+pipe: Pipeline Worker
+api: Analyst API
+db: analyst schema
+
+app -> api: WatchTenant
+app -> api: GET incidents
+app -> ing: POST alerts
+ing -> pipe: AlertReceived
+pipe -> api: IncidentOpened
+api -> db: add incident
+api -> app: IncidentOpened (the incident as listed)
+pipe -> api: IncidentTriaged
+api -> db: record verdict
+api -> app: IncidentTriaged (the incident as listed)

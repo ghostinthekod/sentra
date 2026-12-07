@@ -1,0 +1,17 @@
+shape: sequence_diagram
+app: Web app
+pipe: Pipeline Worker
+api: Analyst API
+db: analyst schema
+
+pipe -> api: IncidentOpened
+pipe -> api: AlertJoinedIncident (first alert)
+api -> db: add alert
+pipe -> api: AlertJoinedIncident (later alert)
+api -> db: add alert
+pipe -> api: IncidentTriaged (verdict, reasons, trail, decided by)
+api -> db: record verdict
+api -> app: IncidentTriaged (the incident as listed)
+app -> api: GET incident
+api -> db: read incident with alerts
+api -> app: alerts, verdict, trail

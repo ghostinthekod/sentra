@@ -1,0 +1,90 @@
+<!--
+title: Telemetry
+kind: Design document
+status: draft
+updated: 2026-12-07
+module: All
+adrs: 0008, 0023, 0027, 0028
+up: system-overview.html
+-->
+<p class="lead">Every Sentra host reports what it does as OpenTelemetry traces, metrics and logs, set up in one place, <code>AddSentraTelemetry</code> in <code>Sentra.ServiceDefaults</code>. Where they go is configuration: the Aspire dashboard and the Grafana stack on a developer's machine, Application Insights in Azure. One alert is one trace from the HTTP request through every Kafka hop to the verdict and the response action. The trade-off: the hosts know nothing about any backend, but what reaches each backend is only as good as what the hosts instrument. Today that is requests, messages, the triage agent's calls to the model and its lookups, logs and a single metric of Sentra's own; database queries are not traced yet.</p>
+
+<h2>Context</h2>
+<p>An alert passes through up to five hosts and three Kafka topics before it ends as a verdict, an escalation or an executed action. When one is slow or lost, a developer needs to see that one alert's path across all of them, with the log lines written on the way. An operator needs throughput, lag and triage time over time, and an alarm when a worker falls behind. ADR 0008 chose OpenTelemetry for all of it, with three backends; ADR 0023 added consumer lag read from Kafka; ADR 0027 sends the same signals to Application Insights in Azure.</p>
+
+<h2>Goals and non-goals</h2>
+<ul>
+  <li><b>Goal:</b> one alert is one trace across every host it reaches, including the delayed <code>TriageIncident</code>, so a failure is found from the alert (tested in <code>Sentra.Tests.EndToEnd</code>).</li>
+  <li><b>Goal:</b> a log line written while handling a message carries the trace id and the tenant as a structured value.</li>
+  <li><b>Goal:</b> the hosts contain no backend code: setting or leaving out an environment variable adds or removes a backend.</li>
+  <li><b>Goal:</b> metrics reach Grafana often enough for one-minute rates: every 5 seconds (tested).</li>
+  <li><b>Goal:</b> a slow verdict shows where the time went: each call to the model and each lookup is a span inside the triage, with the tokens the call used, and nothing of what the model was told or answered (tested).</li>
+  <li><b>Goal:</b> consumer lag is measured from outside the workers, so it is known when a worker has stopped (ADR 0023).</li>
+  <li><b>Non-goal:</b> the Grafana stack in Azure or in the Kubernetes cluster: Azure has Application Insights; the cluster exports nothing unless a collector is named.</li>
+  <li><b>Non-goal, for now:</b> spans for the database, and most of the custom metrics ADR 0008 lists (see Risks).</li>
+</ul>
+
+<h2>Structure</h2>
+<figure class="diagram" data-d2="diagrams/telemetry-structure.d2">
+  <figcaption>Figure 1. Every host is instrumented the same way and exports through one setup; settings decide which backends get the signals.</figcaption>
+</figure>
+<h3>What is instrumented</h3>
+<div class="table"><table>
+  <tr><th>Signal</th><th>Source</th><th>Gives</th></tr>
+  <tr><td>Traces</td><td>ASP.NET Core instrumentation</td><td>A span per HTTP request: alerts posted, API calls, SignalR negotiation, health probes.</td></tr>
+  <tr><td>Traces</td><td>Wolverine's activity source</td><td>A span per message sent, received and handled, with its type, topic and message id. Wolverine writes the trace context into the Kafka message headers and resumes it on the other side, also for scheduled and local messages.</td></tr>
+  <tr><td>Traces</td><td>The triage agent's source, <code>Sentra.Incidents.TriageAgent</code></td><td>A <code>chat</code> span per call to the model, with the model, the tokens in and out and why it stopped (the OpenTelemetry GenAI conventions), and an <code>execute_tool</code> span per lookup, such as <code>GetRecentSignIns</code>. What the model was told and answered is left out, since it names a tenant's users. Sentra's own sources are exported by the pattern <code>Sentra.*</code>, like its meters.</td></tr>
+  <tr><td>Logs</td><td><code>ILogger</code> through the OpenTelemetry logger provider</td><td>Every log line with its message template, its named values (such as <code>TenantId</code> and <code>IncidentId</code>) and the trace and span it was written in.</td></tr>
+  <tr><td>Metrics</td><td>.NET runtime instrumentation</td><td>Garbage collection, thread pool, memory.</td></tr>
+  <tr><td>Metrics</td><td>Wolverine's meter (<code>Wolverine*</code>)</td><td>Messages sent, received, succeeded and failed per message type and destination; handling time; outbox, inbox and scheduled counts.</td></tr>
+  <tr><td>Metrics</td><td>Sentra's meters (<code>Sentra.*</code>)</td><td>One so far: <code>sentra.triage.duration</code> in the Incidents module, a histogram in seconds labelled with the tenant, the verdict and who decided.</td></tr>
+</table></div>
+<h3>Where it goes</h3>
+<div class="table"><table>
+  <tr><th>Backend</th><th>Switched on by</th><th>Set by</th><th>Keeps</th></tr>
+  <tr><td>Aspire dashboard</td><td><code>OTEL_EXPORTER_OTLP_ENDPOINT</code></td><td>The AppHost, for every host in a local run</td><td>Traces, logs and metrics in memory, until the run stops.</td></tr>
+  <tr><td><a href="./grafana-stack.html">Grafana stack</a></td><td><code>Telemetry:GrafanaOtlpEndpoint</code></td><td>The AppHost, beside the dashboard</td><td>Tempo (traces), Loki (logs) and Prometheus (metrics) in one container, plus consumer lag its collector reads from Kafka; the Sentra pipeline dashboard and the lag alert are files in <code>observability/</code>. Data is lost when the container goes.</td></tr>
+  <tr><td>Application Insights</td><td><code>APPLICATIONINSIGHTS_CONNECTION_STRING</code></td><td>The Azure deployment (<a href="./azure-deployment.html">Azure deployment</a>)</td><td>All three signals; Azure Monitor alerts on them.</td></tr>
+</table></div>
+<p>Each backend gets its own exporter, so one backend being away does not hold up another. With none of the three set, as in the <a href="./kubernetes-deployment.html">Kubernetes deployment</a> by default, a host exports nothing and runs as usual.</p>
+
+<h2>Behaviour</h2>
+<figure class="diagram" data-d2="diagrams/telemetry-trace.d2">
+  <figcaption>Figure 2. One malicious alert as one trace. Every message through Kafka carries the trace context in its headers.</figcaption>
+</figure>
+<p>The trace starts at the HTTP request that posts the alert. Each message the handling sends carries the context on, so the Pipeline Worker's handling, the <code>TriageIncident</code> it schedules ten seconds later, the facts the Analyst API and the Projection Worker pick up, and the Response Worker's handling of the request all join the same trace. In the Aspire dashboard the trace of a malicious phishing alert spans all five hosts; the <a href="../user-guide/operating.html">user guide</a> shows one.</p>
+<p>A trace is per alert, not per incident: the second and third alert of an incident start traces of their own, and the triage belongs to the trace of the alert that scheduled it last.</p>
+<h3>When things go wrong</h3>
+<ul>
+  <li><b>A backend is down or slow:</b> its exporter sends in batches in the background and drops what it cannot deliver; the host goes on handling messages. Assumption, from the OpenTelemetry .NET exporter's documented behaviour; not tested here.</li>
+  <li><b>A worker stops:</b> it reports nothing, so its absence shows only as lag. The collector in the Grafana stack reads every consumer group's lag from Kafka every 5 seconds, and the <b>Sentra consumer lag</b> alert fires when a group is more than 20 messages behind for 20 seconds (ADR 0023).</li>
+  <li><b>A message fails:</b> its handling span ends in an error and the exception is logged in the trace; after the retries it becomes a dead letter, which the logs show and the host lists at <code>/dead-letters</code>.</li>
+  <li><b>A host reads a message it has no handler for:</b> Wolverine marks the span as an error with the event <code>wolverine.no.handler</code> and drops the message. This is expected where a host listens to a whole topic but uses only some of its messages, such as the Projection Worker on <code>sentra.incidents</code>; it is noise in the error view, not a failure.</li>
+</ul>
+
+<h2>Domain model</h2>
+<p>Not applicable: telemetry is host setup and has no aggregates.</p>
+
+<h2>Messages</h2>
+<p>No messages of its own. Every message between modules carries the W3C trace context in its Kafka headers, written and read by Wolverine.</p>
+
+<h2>Alternatives considered</h2>
+<ul>
+  <li><b>Separate tools (Jaeger, Prometheus, Seq) instead of one Grafana container:</b> three configurations for the same result (ADR 0008).</li>
+  <li><b>The Application Insights SDK in the hosts:</b> ties the code to Azure, with nothing to run locally (ADR 0008).</li>
+  <li><b>The Aspire dashboard alone:</b> no saved dashboards and no alerts (ADR 0008).</li>
+  <li><b>A lag gauge in each worker:</b> a stopped worker reports no lag, exactly when it matters (ADR 0023).</li>
+  <li><b>The exporter's default interval of one minute for Grafana:</b> Prometheus then holds one sample a minute, and the dashboard's one-minute rates are always empty; this was the setting until the panels were seen empty.</li>
+</ul>
+
+<h2>Risks and open questions</h2>
+<ul>
+  <li><b>Token counts depend on the provider.</b> A <code>chat</code> span carries the tokens the chat client reports. That Claude and Ollama both report them is an assumption, tested only with a fake model; a real run in the Aspire dashboard would show it.</li>
+  <li><b>Database queries are not traced.</b> Time spent in PostgreSQL is part of the handler's span and cannot be told apart.</li>
+  <li><b>Most custom metrics of ADR 0008 do not exist yet:</b> auto-resolution and escalation rates, time from alert to verdict, approval wait and expiry, dead letters. Only triage duration does; tenant metrics are a read model served by the Analyst API, not telemetry.</li>
+  <li><b>Only one alert rule:</b> consumer lag. ADR 0008 also names any dead letter, late verdicts and a stuck outbox.</li>
+  <li><b>The tenant is not on spans.</b> Logs carry <code>TenantId</code> and the triage metric carries <code>tenant_id</code>, but spans do not. Wolverine's <code>tenant.id</code> tag shows <code>*DEFAULT*</code>: it is Wolverine's own multi-tenancy, which Sentra does not use.</li>
+  <li><b>Health probes are traced.</b> In a cluster that probes every few seconds they fill the trace list; filtering <code>/health</code> out of the ASP.NET Core instrumentation would stop it. Not yet seen in practice, since nothing exports from the cluster.</li>
+  <li><b>Personal data in telemetry.</b> Log lines and the agent's reasons can name users of a tenant. Who may read the Grafana stack and Application Insights is not decided.</li>
+  <li><b>Application Insights is untried.</b> The export is tested against a recording endpoint, not a real resource (ADR 0027).</li>
+</ul>

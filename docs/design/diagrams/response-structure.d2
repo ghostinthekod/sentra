@@ -1,0 +1,13 @@
+direction: down
+classes: {
+  layer: {style: {border-radius: 8; shadow: true}}
+}
+host: Host\nResponse Worker {class: layer; link: ./response-worker.html}
+infra: Infrastructure\nEF Core, Kafka listener and publisher,\ninbox and outbox {class: layer}
+app: Application\nRequestResponseActionHandler,\nApprovalDecidedHandler,\nports (action repository, policy repository,\nunit of work) {class: layer}
+domain: Domain\nResponseAction, GuardrailPolicy,\nGuardrailDecision {class: layer}
+contracts: Sentra.Contracts {style.stroke-dash: 4}
+host -> infra
+infra -> app
+app -> domain
+app -> contracts: messages

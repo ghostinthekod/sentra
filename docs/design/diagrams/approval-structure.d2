@@ -1,0 +1,31 @@
+direction: right
+classes: {
+  part: {style: {border-radius: 8; shadow: true}}
+}
+analyst: Analyst {shape: person}
+api: Analyst API {
+  style.border-radius: 12
+  held: ResponseActionHeldHandler {class: part}
+  list: List awaiting approval {class: part}
+  decide: DecideApprovalUseCase {class: part}
+  link: ./analyst-api.html
+}
+topic: sentra.responses {shape: queue; link: ./kafka.html}
+worker: Response Worker {
+  style.border-radius: 12
+  applies: ApprovalDecidedHandler {class: part}
+  link: ./response-worker.html
+}
+adb: schema analyst {shape: cylinder; link: ./postgresql.html}
+rdb: schema response {shape: cylinder; link: ./postgresql.html}
+
+worker -> topic: ResponseActionHeld
+topic -> api.held: ResponseActionHeld
+api.held -> adb: held action
+analyst -> api.list: reads
+analyst -> api.decide: approves or rejects
+api.decide -> adb: decision
+api.decide -> topic: ApprovalDecided
+topic -> worker.applies: ApprovalDecided
+worker.applies -> rdb: new status
+worker.applies -> topic: "Approved | Blocked"

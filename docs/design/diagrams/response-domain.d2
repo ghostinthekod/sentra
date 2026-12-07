@@ -1,0 +1,31 @@
+direction: right
+ResponseAction: {
+  shape: class
+  +Id: ResponseActionId
+  +TenantId: TenantId
+  +IncidentId: IncidentId
+  +Kind: ResponseActionKind
+  +Target: Entity
+  +Status: ResponseActionStatus
+  +Decision: GuardrailDecision
+  +RequestedAt: DateTimeOffset
+  +Request(id, incidentId, target, policy, at): ResponseAction
+  +Approve(analyst, at): ApprovalResult
+  +Reject(analyst, at): ApprovalResult
+}
+GuardrailPolicy: {
+  shape: class
+  +TenantId: TenantId
+  +IsolateDevice: GuardrailRule
+  +DisableUser: GuardrailRule
+  +ProtectedEntities: IReadOnlyCollection<Entity>
+  +HoldEverything(tenantId): GuardrailPolicy
+  +Decide(kind, target): GuardrailDecision
+}
+GuardrailDecision: {
+  shape: class
+  +Outcome: GuardrailOutcome
+  +Reason: string
+}
+ResponseAction -> GuardrailDecision: stores
+GuardrailPolicy -> GuardrailDecision: gives

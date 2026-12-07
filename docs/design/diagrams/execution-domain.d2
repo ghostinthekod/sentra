@@ -1,0 +1,23 @@
+direction: down
+action: ResponseAction {
+  shape: class
+  Status: "Approved | Executed | Failed | ..."
+  ExecutionAttempts: int
+  +RecordExecution(at): ExecutionResult
+  +RecordFailedAttempt(reason, at): ExecutionResult
+}
+entry: AuditEntry {
+  shape: class
+  TenantId: TenantId
+  ActionId: ResponseActionId
+  Step: string
+  Actor: string
+  Detail: string
+  At: DateTimeOffset
+}
+executor: IResponseActionExecutor {
+  shape: class
+  +ExecuteAsync(action, ct): ExecutorAnswer
+}
+action -> entry: every domain event becomes one
+executor -> action: its outcome is recorded on

@@ -1,0 +1,40 @@
+direction: down
+classes: {
+  external: {style: {stroke-dash: 4; border-radius: 8}}
+  part: {style: {border-radius: 8; shadow: true}}
+}
+
+sim: Simulator {class: external}
+operator: Operator {shape: person}
+web: React web app {class: part; link: ./web-app.html}
+
+sentra: Sentra {
+  style.border-radius: 12
+  ing: Ingestion API {class: part; link: ./ingestion-api.html}
+  api: Analyst API {class: part; link: ./analyst-api.html}
+  pg: PostgreSQL {shape: cylinder; link: ./postgresql.html}
+  kafka: Kafka {shape: queue; style.bold: true; link: ./kafka.html}
+  pipe: Pipeline Worker {class: part; link: ./pipeline-worker.html}
+  resp: Response Worker {class: part; link: ./response-worker.html}
+  proj: Projection Worker {class: part; link: ./projection-worker.html}
+}
+
+agent: Triage agent {class: part; link: ./triage-agent.html}
+grafana: Grafana stack {class: part; link: ./grafana-stack.html}
+teams: Teams webhook {class: external}
+
+sim -> sentra.ing: POST alerts
+web -> sentra.api: REST + SignalR
+sentra.ing -> sentra.pg: one transaction
+sentra.pg -> sentra.kafka: outbox relay
+sentra.api <-> sentra.kafka: escalations, decisions
+sentra.kafka <-> sentra.pipe: alerts, verdicts
+sentra.kafka <-> sentra.resp: requests, results
+sentra.kafka -> sentra.proj: incident facts
+sentra.proj -> sentra.pg: figures
+sentra.pipe -> agent: incident
+sentra.proj -> teams: cards
+sentra -> grafana: telemetry, lag
+operator -> sentra.api: dead letters
+operator -> sentra.pipe: dead letters
+operator -> sentra.resp: dead letters

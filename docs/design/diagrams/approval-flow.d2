@@ -1,0 +1,22 @@
+shape: sequence_diagram
+worker: Response Worker
+topic: sentra.responses
+api: Analyst API
+adb: PostgreSQL (schema analyst)
+analyst: Analyst
+rdb: PostgreSQL (schema response)
+
+worker -> topic: ResponseActionHeld
+topic -> api: ResponseActionHeld
+api -> adb: held action, awaiting approval
+analyst -> api: GET response-actions
+api -> analyst: actions awaiting approval
+analyst -> api: POST approve (or reject)
+api -> adb: decision and ApprovalDecided, in one transaction
+api -> analyst: 204
+api -> topic: ApprovalDecided
+topic -> worker: ApprovalDecided
+worker -> rdb: load the action
+worker -> worker: Approve or Reject
+worker -> rdb: status and the outgoing message, in one transaction
+worker -> topic: "ResponseActionApproved | Blocked"

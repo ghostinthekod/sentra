@@ -1,0 +1,44 @@
+<!--
+title: Ingestion API
+kind: Component
+status: draft
+updated: 2026-12-07
+module: Ingestion
+adrs: 0001, 0002, 0003, 0007, 0024
+up: system-overview.html
+-->
+<p class="lead">The front door of Sentra. It accepts alerts over HTTP, throws away duplicates, stores each alert, and makes sure the rest of the system hears about it exactly once.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li>Receives an alert for a tenant: <code>POST /tenants/{id}/alerts</code>.</li>
+  <li>Checks the alert is well-formed and that the caller may post for that tenant: its Entra ID token names the tenant among its roles (<a href="./sign-in.html">sign-in</a>).</li>
+  <li>If it has seen this alert before (same tenant, same alert id from the source), it answers "already have it" and does nothing more.</li>
+  <li>Otherwise it saves the alert and, in the same step, a note saying "announce this".</li>
+  <li>A background task reads those notes and publishes <code>AlertReceived</code> to Kafka.</li>
+</ul>
+
+<h2>How it works</h2>
+<p>The important trick is saving the alert and the "announce this" note together. If the service crashes between the two, either both exist or neither does. That is the outbox pattern: the database is the single source of truth, and Kafka is told afterwards.</p>
+
+<figure class="diagram" data-d2="diagrams/ingestion-api.d2">
+  <figcaption>Figure 1. From HTTP request to an event on Kafka.</figcaption>
+</figure>
+
+<h2>Technology behind the scenes</h2>
+<div class="table"><table>
+  <tr><th>Technology</th><th>What it is</th><th>Why it is used here</th></tr>
+  <tr><td>ASP.NET Core minimal APIs</td><td>.NET's web framework, in its lightweight endpoint style</td><td>One small endpoint; no controllers needed</td></tr>
+  <tr><td>EF Core</td><td>.NET's object-relational mapper</td><td>Saves the alert and the outbox row in one transaction</td></tr>
+  <tr><td>Wolverine outbox</td><td>Stores outgoing messages in the database, then relays them</td><td>The event cannot be lost or sent without the alert being saved</td></tr>
+  <tr><td>Unique index</td><td>A database constraint on tenant + source alert id</td><td>Makes duplicate detection safe even with two requests at once</td></tr>
+  <tr><td>Global query filter</td><td>A condition EF Core adds to every query on a table</td><td>Keeps every query on stored alerts inside the tenant of the request, even one that forgets to name it</td></tr>
+  <tr><td>Entra ID tokens</td><td>Signed tokens identifying the caller</td><td>Proves which tenant a caller may post for</td></tr>
+</table></div>
+
+<h2>When things go wrong</h2>
+<ul>
+  <li><b>Same alert sent twice:</b> the unique index rejects the second insert; the caller gets a normal "already received" answer.</li>
+  <li><b>Kafka is down:</b> alerts are still accepted and stored. The outbox rows wait and are sent when Kafka is back.</li>
+  <li><b>Crash after saving:</b> the outbox row is still there; the relay sends it after restart. The event may be sent twice, which is why every consumer checks its inbox.</li>
+</ul>

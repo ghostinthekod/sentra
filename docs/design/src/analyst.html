@@ -1,0 +1,119 @@
+<!--
+title: Analyst module
+kind: Design document
+status: draft
+updated: 2026-12-07
+module: Analyst
+adrs: 0001, 0002, 0007, 0009, 0010, 0011, 0012, 0013, 0015
+up: analyst-api.html
+-->
+<p class="lead">The Analyst module holds the work a human analyst does on an incident. When triage calls an incident suspicious, the Pipeline Worker announces <code>IncidentEscalated</code>; this module consumes it, opens an <code>Escalation</code> and shows it in the list of the tenant's open escalations. An analyst claims an escalation, so colleagues see it is taken, and closes it with an outcome, which the module announces as <code>EscalationClosed</code>. The main trade-off: the escalation is a copy of what the analyst needs, kept in this module's own schema, so the list follows the incident a moment late and does not change when the incident later does.</p>
+
+<h2>Context</h2>
+<p>The Incidents module ends with a verdict. A benign one resolves the incident; a suspicious one needs a person. People reach Sentra through the Analyst API, a separate host from the Pipeline Worker, and modules talk only through messages. ADR 0011 decides that escalations are this module's own aggregate.</p>
+
+<h2>Goals and non-goals</h2>
+<ul>
+  <li>A suspicious verdict creates one escalation per incident, however often the incident is called suspicious and however often the message is delivered.</li>
+  <li><code>GET /tenants/{tenantId}/escalations</code> lists the tenant's open escalations, newest first.</li>
+  <li>An escalation of one tenant never appears in another tenant's list.</li>
+  <li>The Aspire host starts the Analyst API.</li>
+  <li>An analyst claims an escalation; the list shows who has it. A second claim is refused with the name of the analyst who has it.</li>
+  <li>Of claims made at the same moment exactly one wins.</li>
+  <li>The analyst who claimed an escalation closes it with an outcome, true positive or false positive; the outcome is published.</li>
+</ul>
+<ul>
+  <li>A message this API cannot handle is retried, then set aside as a dead letter; the messages behind it are handled.</li>
+  <li><code>GET /dead-letters</code> lists the dead letters with what they were and why they failed; <code>POST /dead-letters/{id}/replay</code> has one handled again.</li>
+</ul>
+<p>Not in this step:</p>
+<ul>
+  <li>Handing a claimed escalation to a colleague, or reopening a closed one.</li>
+  <li>A reaction to <code>EscalationClosed</code>: nothing consumes it yet.</li>
+  <li>Naming the analyst from the token. Since analysts sign in (<a href="./sign-in.html">sign-in</a>, ADR 0024) the API answers only for the tenants the caller's roles name, but the analyst who claims or closes is still the one the request body names.</li>
+  <li>The dead letters of the other hosts: this API lists and replays only its own, and each worker serves its own (ADR 0013, 0026).</li>
+  <li>Approving or rejecting a held response action: this module does it too, described in the <a href="./approval.html">approval</a> page.</li>
+  <li>The live incident list and the tenant metrics: see the <a href="./incident-list.html">incident list</a> and <a href="./projection-worker.html">Projection Worker</a> pages.</li>
+</ul>
+
+<h2>Structure</h2>
+<figure class="diagram" data-d2="diagrams/analyst-structure.d2">
+  <figcaption>Figure 1. The layers of the Analyst module.</figcaption>
+</figure>
+<div class="table"><table>
+  <tr><th>Project</th><th>Holds</th></tr>
+  <tr><td>Sentra.Analyst.Domain</td><td><code>Escalation</code>, <code>EscalationId</code>, <code>TenantId</code>, <code>IncidentId</code>, <code>Entity</code>, <code>EscalationStatus</code>, <code>AnalystId</code>, <code>EscalationOutcome</code>, <code>ClaimResult</code>, <code>CloseResult</code>, the event <code>EscalationClosed</code></td></tr>
+  <tr><td>Sentra.Analyst.Application</td><td><code>IncidentEscalatedHandler</code>, <code>ClaimEscalationUseCase</code>, <code>CloseEscalationUseCase</code>, the ports <code>IEscalationRepository</code>, <code>IAnalystUnitOfWork</code> and <code>IOpenEscalations</code> with its read model <code>OpenEscalation</code>, the translation from and to the messages (outcome names in <code>EscalationOutcomes</code> of the contracts)</td></tr>
+  <tr><td>Sentra.Analyst.Infrastructure</td><td><code>AnalystDbContext</code> (schema <code>analyst</code>), the repository, the unit of work, the query, the Kafka listener and publisher</td></tr>
+  <tr><td>Sentra.DeadLetters (shared)</td><td><code>IDeadLetterBox</code> over Wolverine's dead-letter store and the operator-only <code>/dead-letters</code> endpoints, the same in every host that listens to Kafka (ADR 0026)</td></tr>
+  <tr><td>Sentra.Analyst.Host</td><td>Composition root of the Analyst API: configuration, the escalation and dead-letter endpoints, migrations at startup</td></tr>
+</table></div>
+
+<h2>Behaviour</h2>
+<figure class="diagram" data-d2="diagrams/analyst-escalation.d2">
+  <figcaption>Figure 2. From the announcement to the analyst's list.</figcaption>
+</figure>
+<ul>
+  <li><b>Announced once.</b> The <code>Incident</code> remembers when it was first escalated (<code>EscalatedAt</code>) and raises <code>IncidentEscalated</code> only then. A later suspicious verdict on the same incident announces nothing new.</li>
+  <li><b>Duplicate delivery.</b> Wolverine's durable inbox skips a message id it has handled. As a second line, the handler opens no escalation when one exists for the incident.</li>
+  <li><b>Two announcements at once.</b> Two replicas may both find no escalation for an incident. A unique index on tenant and incident refuses the second row; that message is handled once more, finds the first escalation and is done. Nothing is dead-lettered.</li>
+  <li><b>Order.</b> The listener handles the topic sequentially, as the Pipeline Worker does with alerts (ADR 0002). Other messages on <code>sentra.incidents</code> have no handler here and are skipped.</li>
+  <li><b>One tenant per message or request.</b> The message handler, the two use cases and the list endpoint enter the tenant through the port <code>ITenantScope</code> before the first query. The <code>DbContext</code>, created for that message or request, carries a global query filter on the entered tenant for escalations (ADR 0007). Every query still names its tenant; the filter is the net under it. A query before a tenant is entered throws. <code>/dead-letters</code> reads Wolverine's store, not the <code>DbContext</code>, and stays without a tenant on purpose (ADR 0013).</li>
+  <li><b>Reading.</b> The list is a query without change tracking, filtered by tenant and status <code>Open</code>, newest first, with the analyst who claimed each one. It goes through the port <code>IOpenEscalations</code>, so the endpoint knows no table.</li>
+  <li><b>Claiming.</b> <code>POST /tenants/{tenantId}/escalations/{id}/claim</code> with the analyst. 204 when the analyst has the escalation, also when they already had it. 409 with a problem that names the holder when another analyst has it, or says it is closed. 404 when the tenant has no such escalation, so another tenant's escalation looks like none. 400 for a blank tenant or analyst.</li>
+  <li><b>Two claims at once.</b> The escalation has a version that moves on with every change and is a concurrency token. Both requests read the escalation unclaimed; the first save wins and the second finds the version moved on. The use case then reads the escalation again and asks it once more: another analyst gets 409 with the winner's name, and the same analyst, whose request arrived twice, gets 204. The use cases are plain classes the endpoints call, not message handlers (ADR 0012): a refused claim is an answer, not an error to retry.</li>
+  <li><b>Closing.</b> <code>POST .../close</code> with the analyst and the outcome, <code>true-positive</code> or <code>false-positive</code>. Only the analyst who claimed the escalation closes it, once; anything else is 409. The escalation and <code>EscalationClosed</code> are saved in one transaction through Wolverine's outbox, so a closed escalation is always announced, once. Of two closes at the same moment the second save is refused, publishes nothing, and is answered 409 after reading the escalation again. A refusal is a problem document (<code>application/problem+json</code>).</li>
+  <li><b>A broken message.</b> An entity kind the module does not know is a broken contract: the handler throws an <code>ArgumentException</code>, which no retry cures, and the message is a dead letter at its first failure.</li>
+  <li><b>Retries and dead letters.</b> Any other failure in the handler is retried three times, after 100 ms, 500 ms and 2 s, in case the store or the broker was away for a moment. After the fourth attempt Wolverine moves the message to the dead-letter table of this host's message store and the listener goes on with the next message.</li>
+  <li><b>The list.</b> <code>GET /dead-letters</code> gives id, message type, exception type, the exception's message as the reason, and when the message was sent; newest first. The list has no paging: it reads every waiting dead letter, because Wolverine pages oldest first and a cut list would hide the newest. It is not per tenant: a message that failed may not name a tenant that can be trusted (ADR 0013).</li>
+  <li><b>Replay.</b> <code>POST /dead-letters/{id}/replay</code> marks the dead letter for replay and answers 202; 404 when there is none with that id. Finding and marking are one statement. Wolverine handles the message again shortly after, and it leaves the list at once. If it fails again it comes back as a dead letter. A replayed announcement whose incident has an escalation by now opens nothing.</li>
+</ul>
+
+<h2>Domain model</h2>
+<figure class="diagram" data-d2="diagrams/analyst-domain.d2">
+  <figcaption>Figure 3. The escalation.</figcaption>
+</figure>
+<p><b>Escalation</b> (aggregate root): an incident handed to a human analyst.</p>
+<ul>
+  <li>It belongs to one tenant and one incident, and is about that incident's entity.</li>
+  <li>It carries the confidence and the reasons of the verdict that escalated the incident, as the analyst's starting point. A confidence is a number from 0 to 1.</li>
+  <li>It opens with status <code>Open</code> and no analyst.</li>
+  <li>It has at most one analyst: the first to claim it. The same analyst may claim again and nothing changes.</li>
+  <li>Only its analyst closes it, with an outcome, and only once. A closed escalation cannot be claimed.</li>
+  <li>Every change moves the version on.</li>
+</ul>
+<figure class="diagram" data-d2="diagrams/analyst-escalation-lifecycle.d2">
+  <figcaption>Figure 4. The life of an escalation.</figcaption>
+</figure>
+<p>Events: <code>EscalationClosed</code> when it is closed. Opening and claiming raise none: nothing outside the module reacts to them.</p>
+
+<h2>Messages</h2>
+<div class="table"><table>
+  <tr><th>Message</th><th>Topic</th><th>Key</th><th>Publisher</th><th>Consumers</th></tr>
+  <tr><td>IncidentEscalated</td><td>sentra.incidents</td><td>tenant:kind:entity</td><td>Pipeline Worker</td><td>Analyst API (consumer group <code>sentra-analyst</code>)</td></tr>
+  <tr><td>EscalationClosed</td><td>sentra.incidents</td><td>tenant:kind:entity</td><td>Analyst API</td><td>none yet. The Analyst API reads it back on the topic and passes it over.</td></tr>
+</table></div>
+
+<h2>Alternatives considered</h2>
+<p>ADR 0011 weighs the three alternatives: the escalation as a second aggregate inside Incidents, as state of the incident, and an API that reads the incidents schema.</p>
+<ul>
+  <li><b>Escalate from <code>IncidentTriaged</code> in this module</b> instead of a message of its own. For: one message fewer. Against: this module would have to know which verdicts escalate and when an incident was already escalated, which is the Incidents module's rule.</li>
+</ul>
+
+<ul>
+  <li><b>A topic of its own for <code>EscalationClosed</code>.</b> For: the Analyst API would not read back its own message. Against: ADR 0001 names three topics, and a closed escalation is part of the incident's story, in order with its other messages.</li>
+  <li><b>A status <code>Claimed</code></b> instead of an analyst on an open escalation. For: one field tells the state. Against: two fields that must agree; the list would filter on two statuses.</li>
+</ul>
+
+<h2>Risks and open questions</h2>
+<ul>
+  <li>Each host lists only its own dead letters, so an operator asks each host in turn; no page gathers them (ADR 0026).</li>
+  <li>The reason of a dead letter is the exception's message, which can carry a tenant's data to whoever may call <code>/dead-letters</code>; only the <code>operator</code> role may call it (ADR 0024, 0026).</li>
+  <li>The dead-letter list reads everything at once. Enough while dead letters are rare; a flood needs paging.</li>
+  <li>Replay after an unclean stop of a host was not tested; the spike saw replay stall behind a leftover node record (ADR 0002).</li>
+  <li>The analyst in the request body is taken on trust: a signed-in analyst of a tenant can claim or close under any name. Taking the name from the token is left open (ADR 0024).</li>
+  <li>The outcomes true positive and false positive are a first vocabulary; the glossary in <code>CLAUDE.md</code> does not name them yet.</li>
+  <li>The escalation does not follow the incident: if a later verdict is malicious or benign, the escalation stays open with the first verdict's reasons. Whether it should close or update itself is open.</li>
+  <li>The list has no paging. Enough for a handful of open escalations per tenant; revisit with volume.</li>
+  <li>Assumption checked by the integration tests: a web host runs Wolverine's Kafka listener next to its endpoints.</li>
+</ul>

@@ -1,0 +1,21 @@
+direction: right
+classes: {
+  external: {style: {stroke-dash: 4; border-radius: 8}}
+  part: {style: {border-radius: 8}}
+}
+kafka: sentra.incidents {shape: queue; link: ./kafka.html}
+worker: Projection Worker {
+  style.border-radius: 12
+  metrics: Write the incident's row {class: part}
+}
+pg: projections.incident_metrics {shape: cylinder; link: ./postgresql.html}
+api: Analyst API {
+  style.border-radius: 12
+  link: ./analyst-api.html
+  query: Count the tenant's rows {class: part}
+}
+web: Web app {class: external; link: ./web-app.html}
+kafka -> worker.metrics: IncidentOpened, IncidentTriaged
+worker.metrics -> pg: upsert
+pg -> api.query: read
+api.query -> web: GET metrics

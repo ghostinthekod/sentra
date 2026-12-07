@@ -1,0 +1,85 @@
+<!--
+title: Kubernetes deployment
+kind: Design document
+status: draft
+updated: 2026-12-07
+module: none
+adrs: 0028, 0006, 0027, 0003, 0001, 0024
+up: system-overview.html
+-->
+<p class="lead">Sentra on a Kubernetes cluster on the developer's machine. One script builds the five hosts' images with the .NET SDK and installs a hand-written Helm chart into the namespace <code>sentra</code>, with PostgreSQL and Kafka beside them. Another script removes it all. Each host answers liveness and readiness probes, reads its settings from a ConfigMap and its connection strings from a Secret, and the two workers that do the heavy work scale on their Kafka backlog when KEDA is installed. The trade-off: every Kubernetes object is in view and in our hands, at the cost of a third description of the hosts beside the AppHost's local and Azure modes.</p>
+
+<h2>Context</h2>
+<p>Container Apps is the Azure target (ADR 0006, 0027). Ticket 31 adds Kubernetes beside it, for learning the objects Container Apps hides and as the path to AKS. The development machine has Docker Desktop's cluster, which already runs unrelated workloads, and <code>helm</code>; it has no <code>kind</code>, <code>k3d</code> or <code>aspire</code> CLI. ADR 0028 records why the chart is written by hand.</p>
+
+<h2>Goals and non-goals</h2>
+<ul>
+  <li><b>Goal:</b> <code>deploy/kubernetes/up.ps1</code> deploys the five hosts, PostgreSQL and Kafka; <code>down.ps1</code> removes them with their volumes (both run on Docker Desktop's cluster).</li>
+  <li><b>Goal:</b> every host has a startup, a liveness and a readiness probe (tested on the rendered chart); a host whose database does not answer is not ready and gets no traffic (tested on the shared setup; each host is tested alive and ready).</li>
+  <li><b>Goal:</b> settings come from the ConfigMap <code>sentra-settings</code>, connection strings from the Secret <code>sentra-connections</code>; the database password is made at install and kept in no file (tested on the rendered chart).</li>
+  <li><b>Goal:</b> with KEDA in the cluster, the Pipeline and Response Workers scale between 1 and 12 replicas on their consumer groups' lag (tested on the rendered chart).</li>
+  <li><b>Goal:</b> the two APIs are reached through an NGINX ingress; nothing else is (tested on the rendered chart).</li>
+  <li><b>Goal:</b> a simulator run against the deployed Ingestion API ends in a verdict (run once, through <code>kubectl port-forward</code>).</li>
+  <li><b>Non-goal:</b> the Grafana stack and the web app in the cluster; telemetry is exported only where a collector is named.</li>
+  <li><b>Non-goal:</b> sign-in in the cluster; without an Entra ID directory the APIs run open, as in a local AppHost run (ADR 0024).</li>
+</ul>
+
+<h2>Structure</h2>
+<figure class="diagram" data-d2="diagrams/kubernetes-deployment.d2">
+  <figcaption>Figure 1. What the chart puts into the namespace, and the two cluster-wide prerequisites it relies on.</figcaption>
+</figure>
+<div class="table"><table>
+  <tr><th>File</th><th>Objects</th></tr>
+  <tr><td><code>templates/hosts.yaml</code></td><td>A Deployment and a Service per host, from the <code>hosts</code> list in <code>values.yaml</code>; port 8080, the probes, and the ConfigMap and Secret as environment</td></tr>
+  <tr><td><code>templates/settings.yaml</code></td><td>ConfigMap <code>sentra-settings</code>: sign-in off, the rules triage</td></tr>
+  <tr><td><code>templates/secrets.yaml</code></td><td>Secrets <code>sentra-postgres</code> (the generated password) and <code>sentra-connections</code> (<code>ConnectionStrings__sentra</code>, <code>ConnectionStrings__kafka</code>)</td></tr>
+  <tr><td><code>templates/postgres.yaml</code>, <code>kafka.yaml</code></td><td>One-replica StatefulSets with a volume each, for a local cluster only</td></tr>
+  <tr><td><code>templates/scaling.yaml</code></td><td>A KEDA <code>ScaledObject</code> per host with <code>scaleOn</code>, rendered only when the cluster knows KEDA's API</td></tr>
+  <tr><td><code>templates/ingress.yaml</code></td><td>One Ingress, a rule per host with <code>ingress</code></td></tr>
+</table></div>
+
+<h2>Behaviour</h2>
+<p><code>up.ps1</code> refuses any kubectl context but <code>docker-desktop</code>, because only that cluster sees images built into Docker's store. It builds <code>sentra-&lt;host&gt;:dev</code> with <code>dotnet publish -t:PublishContainer</code> and runs <code>helm upgrade --install</code>, which waits until every pod is ready. With <code>-InstallPrerequisites</code> it first installs KEDA and the NGINX ingress controller from their official charts. They are cluster-wide, so this happens only when asked.</p>
+<ul>
+  <li><b>Start order:</b> nothing makes a host wait for PostgreSQL and Kafka. A host that starts first fails its migration, exits, and is restarted until both answer. In the first deployment each host restarted twice. The startup probe gives a host a minute before liveness counts.</li>
+  <li><b>Migrations with replicas:</b> every replica applies its module's migrations at start (ADR 0003), one host at a time under a PostgreSQL advisory lock. EF Core's own migration lock was not enough: eight Pipeline Worker replicas on an empty database failed with a duplicate migration history row until the lock was added.</li>
+  <li><b>Scaling and order:</b> KEDA adds a replica per 20 messages of lag, up to 12, the partition count. A partition has one reader in a group, so alerts about one entity stay in order (ADR 0001). The scaling was rendered and checked, not run: KEDA was not installed on this cluster.</li>
+  <li><b>Readiness:</b> a host is ready while its database answers. Kafka is not checked: Wolverine keeps outgoing messages in the outbox until Kafka answers.</li>
+  <li><b>Retries, duplicates, dead letters:</b> as everywhere else; each worker serves its dead letters on its HTTP port behind the Operator role.</li>
+</ul>
+
+<h2>Domain model</h2>
+<p>Does not apply: deployment changes no aggregate.</p>
+
+<h2>Messages</h2>
+<p>Does not apply: the same messages on the same topics; the hosts create the topics with 12 partitions as before.</p>
+
+<h2>What changes for AKS</h2>
+<div class="table"><table>
+  <tr><th>Part</th><th>Local cluster</th><th>AKS</th></tr>
+  <tr><td>Images</td><td>Built into Docker's store, <code>image.registry</code> empty</td><td>Pushed to Azure Container Registry; <code>image.registry</code> names it, and the cluster is given pull rights on it</td></tr>
+  <tr><td>Ingress</td><td>NGINX controller, <code>*.sentra.localhost</code>, plain HTTP</td><td>The application routing add-on (managed NGINX) or Application Gateway for Containers; real host names and TLS certificates</td></tr>
+  <tr><td>Secrets</td><td>Made by Helm into a Kubernetes Secret</td><td>Kept in Key Vault and mounted with the Secrets Store CSI driver; the chart then needs a switch, not built yet, to skip its own Secret and reference a <code>SecretProviderClass</code></td></tr>
+  <tr><td>Identity</td><td>None needed</td><td>Workload identity: a managed identity per host, federated with its service account, for Event Hubs, PostgreSQL and Graph (ADR 0025)</td></tr>
+  <tr><td>PostgreSQL</td><td>The chart's StatefulSet</td><td>Azure Database for PostgreSQL flexible server: <code>postgres.enabled=false</code>, <code>connections.sentra</code> set</td></tr>
+  <tr><td>Kafka</td><td>The chart's StatefulSet</td><td>Event Hubs: <code>kafka.enabled=false</code>, <code>connections.kafka</code> set, <code>Kafka__SignIn=EntraId</code> (ADR 0027). KEDA's Kafka trigger then needs a <code>TriggerAuthentication</code> with workload identity</td></tr>
+  <tr><td>Sign-in</td><td>Off</td><td>The <code>SignIn</code> settings of an Entra ID directory (ADR 0024)</td></tr>
+  <tr><td>Telemetry</td><td>Not exported</td><td><code>APPLICATIONINSIGHTS_CONNECTION_STRING</code> in the ConfigMap, or an OpenTelemetry collector in the cluster</td></tr>
+</table></div>
+
+<h2>Alternatives considered</h2>
+<ul>
+  <li><b>Manifests generated by Aspire.Hosting.Kubernetes:</b> one description for every target, but KEDA is not modelled, publishing needs the <code>aspire</code> CLI, and two compute environments would make every resource pick one (ADR 0028).</li>
+  <li><b>Plain manifests with kubectl:</b> no values per environment, and no generated password kept across upgrades.</li>
+  <li><b>kind or k3d:</b> a cluster of its own per run, but not installed, and images must be loaded into it.</li>
+  <li><b>An init container waiting for PostgreSQL and Kafka:</b> no restarts in the first minute, but another image, and the restarts do no harm.</li>
+</ul>
+
+<h2>Risks and open questions</h2>
+<ul>
+  <li><b>Assumption:</b> KEDA's Kafka scaler reads the groups' lag and scales as rendered. Check with <code>up.ps1 -InstallPrerequisites</code> and the simulator sending many alerts.</li>
+  <li><b>Assumption:</b> the NGINX controller answers on <code>localhost</code> on Docker Desktop, so <code>*.sentra.localhost</code> reaches it. Checked by rendering only.</li>
+  <li><b>Open:</b> the chart is a third description of the hosts. A new host or setting must be added to the AppHost and to <code>values.yaml</code>. The chart's tests catch a host without probes or connections, not a forgotten host.</li>
+  <li><b>Assumption:</b> an upgrade reads the database password back from the cluster rather than making a new one. <code>helm template</code> cannot show this, and no upgrade was run on the cluster.</li>
+  <li><b>Open:</b> the Kafka volume keeps topics between installs only until <code>down.ps1</code>, which deletes the namespace and the volumes with it.</li>
+</ul>

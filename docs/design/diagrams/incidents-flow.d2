@@ -1,0 +1,16 @@
+shape: sequence_diagram
+kafka: sentra.alerts
+handler: AlertReceivedHandler
+repo: IIncidentRepository
+incident: Incident
+uow: IIncidentsUnitOfWork
+out: sentra.incidents
+
+kafka -> handler: AlertReceived
+handler -> repo: incident opened last at or before the alert
+repo -> handler: incident or none
+handler -> incident: take this alert
+incident -> handler: taken or outside window
+handler -> incident: open a new incident (if not taken)
+handler -> uow: publish IncidentOpened, commit
+uow -> out: IncidentOpened (outbox relay)

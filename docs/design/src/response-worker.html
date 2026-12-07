@@ -1,0 +1,56 @@
+<!--
+title: Response Worker
+kind: Component
+status: draft
+updated: 2026-12-07
+module: Response
+adrs: 0001, 0002, 0013, 0015, 0025, 0026
+up: system-overview.html
+-->
+<p class="lead">The part that is allowed to change a customer's environment, and is careful about it. For every requested action it checks the tenant's rules, waits for a human when the rules say so, and then runs the action exactly once.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li>Receives a requested response action, such as "disable this user" or "isolate this device".</li>
+  <li>Checks it against the tenant's guardrail policy: allowed automatically, forbidden, or needs a human.</li>
+  <li>If a human is needed, it waits for the analyst's decision, but only for a limited time.</li>
+  <li>Runs approved actions and makes sure a retry never runs one twice.</li>
+  <li>Writes every step to an audit log that is never edited, with what the executor reported, such as Microsoft Graph's answer.</li>
+  <li>Sets aside a message that keeps failing, and lists and replays it for an operator at <code>/dead-letters</code>, on its own HTTP port.</li>
+</ul>
+
+<h2>How it works</h2>
+<p>Carrying out an approved action and the audit log are designed in the <a href="./execution.html">execution</a> page. The first part built is the decision made at once: the tenant's guardrail policy approves, blocks or holds a requested action. The design is in the <a href="./response.html">Response module</a> page.</p>
+<p>An action moves through a small set of states. Waiting for a human is a race: the analyst's answer and the timeout are both on their way, and whichever arrives first decides. The other one is ignored when it turns up.</p>
+
+<figure class="diagram" data-d2="diagrams/response-worker.d2">
+  <figcaption>Figure 1. The states of a response action and what moves it between them.</figcaption>
+</figure>
+
+<div class="note">In clean architecture terms, this flow is not one use case. Each arrow is a use case: a short handler that loads the action, asks it to change state, and saves. Nothing else strings them together: the action remembers its own state, and each message names the action it is about (ADR 0015). How an analyst's decision reaches the worker is in the <a href="./approval.html">approval</a> page.</div>
+
+<h2>Technology behind the scenes</h2>
+<div class="table"><table>
+  <tr><th>Technology</th><th>What it is</th><th>Why it is used here</th></tr>
+  <tr><td>Message handlers</td><td>Short methods Wolverine calls, one per kind of message</td><td>Each one loads the action, asks it to change state and saves</td></tr>
+  <tr><td>Scheduled message</td><td>A message Wolverine keeps in PostgreSQL and delivers later</td><td>The approval timeout; needed because Kafka cannot delay a message</td></tr>
+  <tr><td><code>ResponseAction</code> aggregate</td><td>The domain object holding the state and the rules for changing it</td><td>"An expired action cannot be approved" lives here, not in a handler</td></tr>
+  <tr><td>Idempotency key</td><td>The action's identifier, checked before executing</td><td>A redelivered "execute" command does nothing the second time</td></tr>
+  <tr><td>Microsoft Graph</td><td>Microsoft's API for users and directories</td><td>The real "disable user" call, when <code>Response:Execution:DisableUser</code> is <code>Graph</code>; only for actions of the tenant in <code>Response:Graph:Tenant</code> and the users in <code>Response:Graph:AllowedUsers</code> (ADR 0025)</td></tr>
+  <tr><td>Azure.Identity</td><td>Microsoft's library that gets tokens for Azure and Graph</td><td>A client secret from user secrets for a local run, the worker's managed identity otherwise; nothing in the repository, and never the developer's own sign-in</td></tr>
+  <tr><td>Executor chosen per kind</td><td>A setting per kind of action: <code>Simulated</code> or <code>Graph</code></td><td>Graph cannot isolate a device, so each kind can go real on its own</td></tr>
+  <tr><td>ASP.NET Core host</td><td>A long-running process that also answers HTTP</td><td>It mostly consumes messages; its HTTP port serves an operator its own dead letters, signed in with the <code>operator</code> role (ADR 0026)</td></tr>
+  <tr><td>Sentra.DeadLetters</td><td>Shared host code over Wolverine's dead-letter store</td><td>Every host lists and replays its own dead letters the same way, and never another host's</td></tr>
+</table></div>
+
+<h2>When things go wrong</h2>
+<ul>
+  <li><b>Approval and timeout arrive together:</b> the aggregate accepts the first and rejects the second.</li>
+  <li><b>The action fails:</b> it is retried with a pause in between; after the last retry it is marked failed and an analyst is told.</li>
+  <li><b>The worker restarts while waiting:</b> the action and its timeout are stored in the database, so nothing is forgotten.</li>
+  <li><b>Graph does not know the user, or refuses (404, 403, 401, 400):</b> an answer, not an error: the attempt fails with Graph's reason, and after the last attempt the action is failed.</li>
+  <li><b>An action of another tenant, or a user not on the list:</b> the Graph executor answers "could not" without calling Graph.</li>
+  <li><b>Graph is busy, slow or down (408, 429, 5xx):</b> the answer is unknown, so the command is tried again; disabling a user twice changes nothing.</li>
+  <li><b>A message keeps failing:</b> it is set aside as a dead letter so the messages behind it go on; an operator lists it with its reason at <code>GET /dead-letters</code> and replays it once the cause is fixed (<code>POST /dead-letters/{id}/replay</code>). A replayed request or command is handled like any other, and the checks above make a second handling change nothing.</li>
+  <li><b>Replay of the topic:</b> this worker's Kafka topic is never replayed from the start into a live executor, because that would repeat real actions; replaying one dead letter is the operator's deliberate act.</li>
+</ul>

@@ -1,0 +1,21 @@
+direction: down
+classes: {
+  fact: {style: {border-radius: 6; shadow: true}}
+  command: {shape: hexagon}
+}
+alert: AlertReceived {class: fact}
+opened: IncidentOpened {class: fact}
+triage: TriageIncident {class: command}
+triaged: IncidentTriaged {class: fact}
+resolved: IncidentAutoResolved {class: fact}
+escalated: IncidentEscalated {class: fact}
+closed: EscalationClosed {class: fact}
+request: RequestResponseAction {class: command}
+
+alert -> opened: Pipeline Worker\nfirst alert of an incident
+alert -> triage: Pipeline Worker\nafter the settle delay
+triage -> triaged: Pipeline Worker
+triaged -> resolved: benign
+triaged -> escalated: suspicious
+triaged -> request: malicious
+escalated -> closed: Analyst API\nanalyst closes

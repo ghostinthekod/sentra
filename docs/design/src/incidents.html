@@ -1,0 +1,147 @@
+<!--
+title: Incidents module
+kind: Design document
+status: draft
+updated: 2026-12-07
+module: Incidents
+adrs: 0001, 0002, 0003, 0004, 0005, 0007, 0009, 0010
+up: pipeline-worker.html
+-->
+<p class="lead">The Incidents module turns single alerts into incidents: alerts about the same user or device in one tenant, received within a time window, belong to one incident. The <code>Incident</code> aggregate owns that grouping rule; a message handler in the Pipeline Worker feeds it one alert at a time. The main trade-off: the window is measured on the time Sentra received each alert, so grouping gives the same result however late the worker runs, at the price of ignoring when the alert says it occurred.</p>
+
+<h2>Context</h2>
+<p>The Ingestion API announces every stored alert as <code>AlertReceived</code> on <code>sentra.alerts</code>, keyed by tenant + entity. Nothing reads that topic yet. This module is the first consumer and the first one with domain logic, so it is the first to use the four layers from <code>CLAUDE.md</code>. Triage is part of this design, by rules and by the LLM agent; the agent's tools, escalation and response requests come in later tickets and build on it.</p>
+
+<h2>Goals and non-goals</h2>
+<h3>Goals</h3>
+<ul>
+  <li>The first alert about an entity opens an incident and <code>IncidentOpened</code> is published.</li>
+  <li>A later alert whose received time is before the end of the incident's window joins that incident.</li>
+  <li>An alert received at or after the end of the window opens a new incident.</li>
+  <li>The same entity id in two tenants gives two incidents.</li>
+  <li>An alert delivered twice is in its incident once.</li>
+  <li>The incident and its <code>IncidentOpened</code> message are saved in one transaction.</li>
+  <li>Every incident gets a verdict once no new alert has joined it for the settle delay.</li>
+  <li>A benign verdict resolves the incident; a resolved incident takes no more alerts.</li>
+</ul>
+<h3>Non-goals</h3>
+<ul>
+  <li>What happens to an escalated incident: the <a href="./analyst.html">Analyst module</a> owns escalations (ADR 0011). What happens to a requested response action is the <a href="./response.html">Response module</a>'s.</li>
+</ul>
+
+<h2>Structure</h2>
+<p>Four projects, dependencies pointing inward. The host is the Pipeline Worker.</p>
+<figure class="diagram" data-d2="diagrams/incidents-structure.d2">
+  <figcaption>Figure 1. The layers of the Incidents module and what each holds.</figcaption>
+</figure>
+<div class="table"><table>
+  <tr><th>Project</th><th>Holds</th></tr>
+  <tr><td>Sentra.Incidents.Domain</td><td><code>Incident</code>, <code>IncidentId</code>, <code>TenantId</code>, <code>Entity</code>, <code>IncidentAlert</code>, <code>AlertId</code>, <code>Severity</code>, <code>Verdict</code>, <code>Lookup</code>, <code>TriageRules</code>, and the domain events</td></tr>
+  <tr><td>Sentra.Incidents.Application</td><td><code>AlertReceivedHandler</code>, <code>TriageIncidentHandler</code>, <code>TriageScheduling</code>, the ports <code>IIncidentRepository</code>, <code>IIncidentsUnitOfWork</code> and <code>ITriageEngine</code> with <code>RuleBasedTriageEngine</code> and <code>FallbackTriageEngine</code>, <code>TriageOutcome</code>, the port <code>IIncidentHistory</code> with <code>PastIncident</code>, the port <code>ISignInHistory</code>, <code>IncidentGroupingOptions</code>, <code>IncidentTriageOptions</code>, the translation between domain events and messages</td></tr>
+  <tr><td>Sentra.Incidents.Infrastructure</td><td><code>IncidentsDbContext</code> (schema <code>incidents</code>), the repository, the unit of work on Wolverine's outbox, Kafka wiring, <code>AgentTriageEngine</code> with its prompt and answer shape, the <code>GetRecentSignIns</code> and <code>GetPastIncidents</code> tools with the lookup budget they share, the simulated sign-in history, the incident history, the chat client of the chosen model provider (Claude or Ollama)</td></tr>
+  <tr><td>Sentra.Incidents.Host</td><td>Composition root of the Pipeline Worker: configuration, the choice of triage engine, migrations at startup</td></tr>
+</table></div>
+
+<h2>Behaviour</h2>
+<figure class="diagram" data-d2="diagrams/incidents-flow.d2">
+  <figcaption>Figure 2. One alert through the handler.</figcaption>
+</figure>
+<p>The handler loads the entity's incident that opened last at or before the alert's received time, and asks it to take the alert. That is the only incident whose window can cover the alert. The incident says whether it did. If there is no such incident, or it refused because the alert is outside its window, the handler opens a new one. Then one commit stores the incident and puts its messages in the outbox (ADR 0010).</p>
+<ul>
+  <li><b>Duplicate delivery:</b> Wolverine's durable inbox skips a message id it has handled. As a second line, an incident that already holds the alert reports it as taken and changes nothing. Because the lookup goes by the alert's received time, a copy that arrives after a newer incident has opened still finds the incident it is in.</li>
+  <li><b>Retry:</b> a failed handler run rolls back; Wolverine retries, then dead-letters (ADR 0002). No incident is half-saved.</li>
+  <li><b>Order:</b> the listener is sequential per key (ADR 0001), so two alerts about one entity are never handled at the same time.</li>
+  <li><b>Replicas:</b> several workers share the alerts topic through one consumer group. <code>ReplicaTests</code> runs two and checks order per entity, a worker stopping mid-stream and a restart before a scheduled triage; results are in ADR 0001 and ADR 0005.</li>
+  <li><b>Late worker:</b> the window is compared with the alert's <code>ReceivedAt</code>, not with the worker's clock, so a backlog groups exactly as it would have live.</li>
+</ul>
+
+<h3>Triage</h3>
+<figure class="diagram" data-d2="diagrams/incidents-triage.d2">
+  <figcaption>Figure 3. From an alert joining to a verdict.</figcaption>
+</figure>
+<p>Triage must see the whole story. The three alerts of a phishing attack arrive seconds apart, and a verdict on the first alone would be wrong. So every time an alert opens or joins an incident, the handler schedules a <code>TriageIncident</code> message for itself, a settle delay later, naming the number of alerts the incident then had. When it arrives, the incident decides: if more alerts joined since, or the incident is resolved, the message is stale and nothing happens; a newer <code>TriageIncident</code> is already on its way. Otherwise the triage engine judges the incident and the verdict is recorded.</p>
+<ul>
+  <li><b>The triage engine</b> is a port, <code>ITriageEngine</code>. Two implementations stand behind it: rules on the severities of the alerts, and the <a href="triage-agent.html">triage agent</a> (ADR 0004). The setting <code>Incidents:Triage:Engine</code> chooses <code>Rules</code> or <code>Agent</code>.</li>
+  <li><b>The agent never leaves an incident without a verdict.</b> <code>FallbackTriageEngine</code> asks the agent first. If the model fails, answers with something that is no verdict, or takes longer than <code>AgentTimeout</code> (measured on the injected clock), the rules decide and a warning is logged. A verdict the agent gives with a confidence below <code>ConfidenceThreshold</code> is treated as suspicious, so a human looks at it. The rules' own verdict is not lowered.</li>
+  <li><b>One tenant per message.</b> Each handler enters the tenant of its message through the port <code>ITenantScope</code> before its first query. The <code>DbContext</code>, created for that message, carries a global query filter on the entered tenant for incidents and sign-ins (ADR 0007). Every repository query still names its tenant; the filter is the net under it. A query before a tenant is entered throws. <code>TriageIncident</code> is one message per incident and carries its tenant, so no work of this module crosses tenants. The two lookups the agent calls open a scope of their own and enter the tenant they were asked about.</li>
+  <li><b>The agent may look up sign-ins.</b> For each incident it is offered the tool <code>GetRecentSignIns</code>, which asks the port <code>ISignInHistory</code> for a user's latest twenty sign-ins before the incident's first alert occurred (<code>Incident.FirstOccurrence</code>). Sign-ins from then on are the ones the alerts are about and may be the attacker's, so they do not count as the user's habit. The tool is made per incident with the incident's tenant inside it; the model names a user and has no way to name a tenant. The history is simulated: a table <code>incidents.sign_ins</code> that only tests fill so far.</li>
+  <li><b>The agent may look up past incidents.</b> The tool <code>GetPastIncidents</code> takes no parameters: it asks the port <code>IIncidentHistory</code> for the latest ten incidents about this incident's own entity, in its own tenant, that opened before it. Each comes back with when it opened, its status, its verdict if it has one, and the titles of its alerts. Tenant and entity are fixed by our code, so the model can ask about nobody else. The cutoff differs from the sign-ins' on purpose: incidents are told apart by when they opened, so "earlier" is "opened before this one", which also leaves this incident out and does not move when a late alert arrives. A past incident shows the verdict it has now, or none when it was never triaged. An entity that was attacked before is thus judged differently from one seen for the first time.</li>
+  <li><b>Lookups are capped</b> by <code>MaxLookups</code> (five), counted across both tools in one <code>LookupBudget</code> per incident. A further lookup is refused with a note to give the verdict. Once a lookup was refused the agent's answer is not taken, whatever it says and also when it gives none: the incident is left to an analyst as suspicious with confidence 0 (<code>Verdict.ForAnAnalyst</code>), so it never resolves on its own. This holds as well when the agent then runs out of <code>AgentTimeout</code>: the cap wins over the rules. A lookup that fails fails the triage, and the rules decide.</li>
+  <li><b>The trail.</b> Every lookup and its result, refused lookups included, come back from the engine with the verdict (<code>TriageOutcome</code>) and are stored on the incident's own row as one JSON array (column <code>trail</code> of <code>incidents.incidents</code>). An array keeps the order the calls were made in; rows of a table loaded next to the alerts would not. A verdict by the rules has an empty trail.</li>
+  <li><b>A triage may take minutes.</b> Wolverine cancels a handler after one minute by default; the worker allows one minute more than the longest <code>AgentTimeout</code> that validation accepts (four minutes).</li>
+  <li>Every verdict announces <code>IncidentTriaged</code> with the reasons. <b>Benign</b> also resolves the incident and announces <code>IncidentAutoResolved</code>; <b>suspicious</b> and <b>malicious</b> lead to the steps that follow.</li>
+  <li><b>Suspicious escalates.</b> The first suspicious verdict of an incident also announces <code>IncidentEscalated</code> and the incident remembers when (<code>EscalatedAt</code>). A later suspicious verdict of the same incident does not announce it again: an incident is handed to an analyst once.</li>
+  <li><b>Malicious asks for a response.</b> The first malicious verdict of an incident also sends the command <code>RequestResponseAction</code> on <code>sentra.responses</code> and the incident remembers when (<code>ResponseRequestedAt</code>). It names the entity, not an action: which action, and whether it may run, the Response module decides. A later malicious verdict of the same incident asks for nothing more.</li>
+  <li><b>An alert after a verdict</b>, inside the window, joins an incident that is not resolved and causes a new triage. After a benign verdict it opens a new incident.</li>
+  <li><b>A <code>TriageIncident</code> handled twice</b> changes nothing: the incident remembers how many alerts its latest verdict covered and refuses a second verdict for the same alerts.</li>
+  <li><b>An alert and a due triage at the same moment:</b> scheduled messages do not pass through the sequential Kafka listener, so both can load the same incident. The incident carries a version that every change moves on, and the store refuses a change made to an older version. Wolverine handles the refused message again, and it then sees the other's change.</li>
+  <li><b>Scheduled messages survive a restart</b> because the worker's local queues are durable (ADR 0005, "Verified").</li>
+</ul>
+<p>The rules, in order: any alert of high or critical severity makes the incident malicious; otherwise any alert of medium severity makes it suspicious; otherwise it is benign.</p>
+
+<h2>Domain model</h2>
+<figure class="diagram" data-d2="diagrams/incidents-domain.d2">
+  <figcaption>Figure 4. The Incident aggregate.</figcaption>
+</figure>
+<p><b>Incident</b> (aggregate root). Invariants:</p>
+<ul>
+  <li>It belongs to one tenant and one entity, fixed when it opens.</li>
+  <li>It always holds at least one alert: it is opened by its first alert.</li>
+  <li>Its window ends at the first alert's received time plus the configured window. The end is stored, so a later change of configuration does not reshape existing incidents.</li>
+  <li>It takes an alert only when the alert's received time is at or after its opening and before the end of the window. The window does not slide: a steady stream of alerts cannot keep one incident open for ever.</li>
+  <li>An alert is in it once.</li>
+  <li>A resolved incident takes no alert and no verdict.</li>
+  <li>The trail belongs to the latest verdict: recording a verdict replaces the trail, and a refused verdict leaves it as it was.</li>
+  <li>A verdict is recorded only for the alerts the incident holds now, and once: a triage that was due for fewer alerts, or for alerts that already have their verdict, is refused.</li>
+  <li>Every change moves the version on.</li>
+</ul>
+<p>Events: <code>IncidentOpened</code> when the incident opens; <code>AlertJoinedIncident</code> for every alert, the first included; <code>IncidentTriaged</code> when a verdict is recorded; <code>IncidentAutoResolved</code> when that verdict is benign; <code>IncidentEscalated</code> when it is suspicious for the first time; <code>ResponseActionRequested</code> when it is malicious for the first time, which travels to the Response module as the command <code>RequestResponseAction</code>.</p>
+<p><b>Lookup</b> (value object): one step of the agent's trail: the tool, what was asked, what came back.</p>
+<p><b>TriageDecider</b>: who decided the latest verdict, the agent or the rules in its place. Kept on the incident as <code>DecidedBy</code> and replaced with each verdict, like the trail.</p>
+<p><b>Verdict</b> (value object): benign, suspicious or malicious; a confidence from 0 to 1; at least one reason.</p>
+
+
+<h2>Messages</h2>
+<div class="table"><table>
+  <tr><th>Message</th><th>Topic</th><th>Key</th><th>Publisher</th><th>Consumers</th></tr>
+  <tr><td>AlertReceived</td><td>sentra.alerts</td><td>tenant:kind:entity</td><td>Ingestion API</td><td>Pipeline Worker</td></tr>
+  <tr><td>IncidentOpened</td><td>sentra.incidents</td><td>tenant:kind:entity</td><td>Pipeline Worker</td><td>Analyst API, Projection Worker</td></tr>
+  <tr><td>IncidentTriaged</td><td>sentra.incidents</td><td>tenant:kind:entity</td><td>Pipeline Worker</td><td>Analyst API, Projection Worker</td></tr>
+  <tr><td>IncidentEscalated</td><td>sentra.incidents</td><td>tenant:kind:entity</td><td>Pipeline Worker</td><td>Analyst API</td></tr>
+  <tr><td>RequestResponseAction</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Pipeline Worker</td><td>Response Worker</td></tr>
+  <tr><td>IncidentAutoResolved</td><td>sentra.incidents</td><td>tenant:kind:entity</td><td>Pipeline Worker</td><td>Analyst API</td></tr>
+  <tr><td>TriageIncident</td><td>none: a scheduled message inside the worker</td><td>none</td><td>Pipeline Worker</td><td>Pipeline Worker</td></tr>
+</table></div>
+<p><code>IncidentOpened</code> carries the tenant, the incident id, the entity, the first alert's id, when the incident opened and when its window ends.</p>
+
+<h2>Alternatives considered</h2>
+<div class="table"><table>
+  <tr><th>Option</th><th>For</th><th>Against</th></tr>
+  <tr><td>Window on the worker's clock</td><td>The obvious reading of "within a time window"</td><td>After an outage every alert in the backlog would land in one incident</td></tr>
+  <tr><td>Window on the alert's own <code>OccurredAt</code></td><td>Closest to what happened at the tenant</td><td>The tenant sets it; a wrong or late value would group or split incidents wrongly</td></tr>
+  <tr><td>Sliding window (ends after the last alert)</td><td>A long attack stays one story</td><td>An incident with no upper bound on its life; triage would never see a finished set</td></tr>
+  <tr><td>Triage on every alert, at once</td><td>No timer, nothing scheduled</td><td>The first alert of a story gets a verdict alone; a low first alert would close the incident before the telling one arrives</td></tr>
+  <tr><td>Triage when the window ends</td><td>The incident is complete</td><td>A malicious incident would wait half an hour for its verdict</td></tr>
+  <tr><td>Send <code>TriageIncident</code> through the keyed, sequential Kafka listener</td><td>An alert and a triage of one incident could never overlap; no version needed</td><td>Kafka has no delayed delivery, so the delay would still need a scheduler in front; and a slow LLM triage would block every alert behind it</td></tr>
+  <tr><td>Lock the incident row when loading it</td><td>No retry: the second handler waits</td><td>A lock held for the length of an LLM call; the lock would have to leak into the repository port</td></tr>
+  <tr><td>A local queue partitioned by incident</td><td>Order per incident without touching the aggregate</td><td>Alerts arrive on Kafka and triage on the local queue, so the two would still not be ordered against each other</td></tr>
+  <tr><td>PostgreSQL's <code>xmin</code> as the version</td><td>No column of our own</td><td>Adding an alert writes no column of the incident row, so <code>xmin</code> would not move</td></tr>
+  <tr><td>The query finds "the open incident"</td><td>One less call on the aggregate</td><td>The grouping rule would live in SQL instead of in the aggregate</td></tr>
+</table></div>
+
+<h2>Risks and open questions</h2>
+<ul>
+  <li>Verified: Wolverine finds the handler in the Application assembly without that assembly referencing Wolverine. It needs service location switched on, because the ports are implemented by internal classes (ADR 0002, "Handlers in the Application layer").</li>
+  <li>Assumption, not verified: the inbox record and the incident are committed together. The design does not depend on it: a second copy of an alert finds the incident that holds it and changes nothing. A test covers the copy that arrives after a newer incident opened.</li>
+  <li>An alert whose received time is earlier than every incident of its entity (alerts slightly out of order at the very start) opens an incident of its own, whose window overlaps the next one. Accepted.</li>
+  <li>The listener is sequential, so one worker handles one alert at a time across all its partitions. Not lifted; Wolverine's processing by key is the candidate (ADR 0002).</li>
+  <li>The two workers in the tests share a process and are stopped gracefully. A killed worker is not covered.</li>
+  <li>While the agent thinks, the handler holds a message of the durable local queue, not a Kafka partition, so alerts keep flowing. How many triages run at once is Wolverine's default for a local queue; not measured.</li>
+  <li>The worker's settings name the agent, with Claude as its model, so starting the worker or the AppHost outside the tests calls Anthropic's API and needs the key in user secrets. Every test fixture sets the rules and the keyless provider instead.</li>
+  <li>The Ollama client gives up on a request after 100 seconds (the default of <code>HttpClient</code>). An <code>AgentTimeout</code> above that has no effect until the client's limit is lifted.</li>
+  <li>An incident stored before triage existed has no <code>TriageIncident</code> on its way and is never triaged. Harmless while nothing is deployed.</li>
+  <li>The lookup of an entity's newest incident uses an index on entity kind and id, without the tenant in it. Enough for a handful of tenants; revisit with volume.</li>
+  <li>When the agent fails after some lookups and the rules decide, the lookups made so far are not kept.</li>
+  <li>The sign-in history has no source outside the tests yet, so in a local run every lookup comes back empty.</li>
+  <li>The <code>incident_alerts</code> table carries no tenant column of its own; its rows are reached only through their incident, which does. ADR 0007 asks for the tenant on every table, so this is a known gap to close when tenant filters are enforced.</li>
+</ul>

@@ -1,0 +1,17 @@
+shape: sequence_diagram
+ingestion: Ingestion API
+kafka: Kafka
+pipeline: Pipeline Worker
+analyst: Analyst API
+projections: Projection Worker
+response: Response Worker
+
+ingestion -> ingestion: "POST an alert:\nthe trace starts"
+ingestion -> kafka: AlertReceived
+kafka -> pipeline: AlertReceived
+pipeline -> pipeline: "TriageIncident, 10 s later:\nmodel calls, lookups"
+pipeline -> kafka: incident facts
+kafka -> analyst: incident facts
+kafka -> projections: incident facts
+pipeline -> kafka: RequestResponseAction
+kafka -> response: RequestResponseAction

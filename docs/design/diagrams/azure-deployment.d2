@@ -1,0 +1,26 @@
+direction: down
+classes: {
+  external: {style: {stroke-dash: 4; border-radius: 8}}
+  part: {style: {border-radius: 8}}
+}
+callers: Callers {shape: person}
+entra: Entra ID {class: external; link: ./sign-in.html}
+aca: Container Apps environment {
+  style.border-radius: 12
+  ingestion: Ingestion API {class: part; link: ./ingestion-api.html}
+  analyst: Analyst API {class: part; link: ./analyst-api.html}
+  pipeline: Pipeline Worker {class: part; link: ./pipeline-worker.html}
+  response: Response Worker {class: part; link: ./response-worker.html}
+  projections: Projection Worker {class: part; link: ./projection-worker.html}
+}
+eventhubs: Event Hubs (Kafka, :9093) {shape: queue; link: ./kafka.html}
+postgres: PostgreSQL flexible server {shape: cylinder; link: ./postgresql.html}
+keyvault: Key Vault {class: external}
+insights: Application Insights {class: external}
+callers -> aca.ingestion: HTTPS
+callers -> aca.analyst: HTTPS
+callers -> entra: token
+aca -> eventhubs: OAUTHBEARER as managed identity
+aca -> postgres: password from Key Vault
+postgres -> keyvault: connection string
+aca -> insights: traces, metrics, logs

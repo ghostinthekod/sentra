@@ -1,0 +1,26 @@
+direction: right
+Escalation: {
+  shape: class
+  +Id: EscalationId
+  +TenantId: TenantId
+  +IncidentId: IncidentId
+  +Entity: Entity
+  +Confidence: double
+  +Reasons: IReadOnlyList<string>
+  +EscalatedAt: DateTimeOffset
+  +Status: EscalationStatus
+  +ClaimedBy: AnalystId?
+  +ClaimedAt: DateTimeOffset?
+  +Outcome: EscalationOutcome?
+  +ClosedAt: DateTimeOffset?
+  +Version: int
+  +Open(id, tenantId, incidentId, entity, confidence, reasons, escalatedAt): Escalation
+  +Claim(analyst, at): ClaimResult
+  +Close(analyst, outcome, at): CloseResult
+}
+Entity: {
+  shape: class
+  +Kind: EntityKind
+  +Id: string
+}
+Escalation -> Entity: about

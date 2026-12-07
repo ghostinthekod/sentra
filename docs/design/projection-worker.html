@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projection Worker</title>
+<style>
+  /* Layout: a sticky rail (contents + document facts) beside one reading column; diagrams take the full column width. */
+  :root {
+    --paper: #f5f6f8; --surface: #ffffff; --ink: #131722; --muted: #5a6474;
+    --rule: #e1e5eb; --rule-strong: #c5ccd6; --tint: #eaeef5; --dot: #d3d9e2;
+    --accent: #2f5bea; --accent-soft: #e4ebff;
+    --ok: #1f8a4c; --warn: #b7791f; --off: #6b7280;
+    --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+      --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+      --accent: #8aa6ff; --accent-soft: #1c2742;
+      --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+    --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+    --accent: #8aa6ff; --accent-soft: #1c2742;
+    --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 var(--font-body); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  .page { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 64px; max-width: 1260px; margin: 0 auto; padding: 0 32px; }
+
+  /* Rail */
+  .rail { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 44px 0 32px; display: flex; flex-direction: column; gap: 32px; }
+  .brand { font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+  .brand b { color: var(--accent); font-weight: 600; }
+  .up { font-size: 14px; text-decoration: none; }
+  .up:hover { text-decoration: underline; }
+  .toc { display: flex; flex-direction: column; }
+  .toc a { padding: 7px 0 7px 16px; border-left: 2px solid var(--rule); color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .toc a:hover { color: var(--ink); }
+  .toc a.active { color: var(--ink); border-left-color: var(--accent); font-weight: 600; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; font-size: 13.5px; align-items: baseline; }
+  .facts dt { font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .facts dd { margin: 0; }
+  .status { display: inline-block; padding: 2px 10px; border-radius: 999px; font: 600 11.5px var(--font-mono); letter-spacing: 0.04em;
+            color: var(--warn); border: 1px solid currentColor; }
+  .status[data-status="accepted"] { color: var(--ok); }
+  .status[data-status="superseded"] { color: var(--off); }
+
+  /* Reading column */
+  main { min-width: 0; padding: 60px 0 140px; counter-reset: section; }
+  .eyebrow { margin: 0; font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+  h1 { margin: 12px 0 22px; font: 650 clamp(2.1rem, 4.2vw, 3rem)/1.08 var(--font-display); letter-spacing: -0.025em; text-wrap: balance; }
+  .lead { margin: 0; max-width: 60ch; font-size: 1.22rem; line-height: 1.55; color: var(--ink); }
+  h2 { counter-increment: section; display: flex; align-items: baseline; gap: 16px; margin: 80px 0 18px; padding-top: 28px; border-top: 1px solid var(--rule);
+       font: 650 1.5rem/1.25 var(--font-display); letter-spacing: -0.012em; text-wrap: balance; scroll-margin-top: 12px; }
+  h2::before { content: counter(section, decimal-leading-zero); font: 500 13px var(--font-mono); letter-spacing: 0.06em; color: var(--accent); }
+  h3 { margin: 30px 0 8px; font: 600 1.02rem/1.4 var(--font-body); }
+  p, ul, ol { max-width: 68ch; }
+  p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 5px 0; }
+  li::marker { color: var(--accent); }
+  code { font: 0.87em var(--font-mono); background: var(--tint); padding: 2px 6px; border-radius: 5px; }
+  .note { max-width: 68ch; margin: 18px 0; padding: 14px 18px; border-radius: 12px; background: var(--accent-soft); font-size: 15px; }
+
+  .table { margin: 18px 0; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+  th { padding: 11px 16px; text-align: left; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+       background: var(--tint); border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 13px 16px; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { font-weight: 600; }
+
+  /* Cards linking to component pages */
+  .parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 18px 0; }
+  .parts a { display: block; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+  .parts a:hover { border-color: var(--accent); }
+  .parts b { display: block; margin-bottom: 4px; }
+  .parts span { font-size: 14px; color: var(--muted); line-height: 1.45; display: block; }
+
+  /* Diagram viewer */
+  figure.diagram { margin: 26px 0 10px; }
+  .diagram-view { position: relative; height: var(--frame-height, clamp(380px, 62vh, 640px)); border: 1px solid var(--rule); border-radius: 14px;
+                  background-color: var(--surface); background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 22px 22px;
+                  overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+  .diagram-view.dragging { cursor: grabbing; }
+  .diagram-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .diagram-stage svg { display: block; max-width: none !important; }
+  .diagram-stage a { cursor: pointer; }
+  .diagram-tools { position: absolute; right: 14px; bottom: 14px; z-index: 2; display: flex; gap: 2px; padding: 4px;
+                   background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 11px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); }
+  .diagram-tools button { min-width: 34px; height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink);
+                          font: 500 13px var(--font-body); cursor: pointer; }
+  .diagram-tools button:hover { background: var(--tint); }
+  .diagram-hint { position: absolute; left: 16px; bottom: 18px; font: 11px var(--font-mono); color: var(--muted); pointer-events: none; }
+  figure.diagram figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram.is-full::before { content: ""; position: fixed; inset: 0; z-index: 40; background: rgb(8 10 14 / 0.55); }
+  figure.diagram.is-full .diagram-view { position: fixed; inset: 20px; height: auto; z-index: 41; box-shadow: 0 30px 80px rgb(0 0 0 / 0.4); }
+  .diagram-error { padding: 18px 20px; border: 1px dashed var(--rule-strong); border-radius: 12px; color: var(--warn); font: 13px/1.5 var(--font-mono); white-space: pre-wrap; }
+
+  @media (max-width: 920px) {
+    .page { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 20px; }
+    .rail { position: static; height: auto; overflow: visible; padding: 28px 0 0; gap: 20px; }
+    .toc { display: none; }
+    main { padding-top: 36px; }
+    .diagram-hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<aside class="rail">
+  <a class="brand" href="system-overview.html"><b>Sentra</b> / design</a>
+  <a class="up" href="system-overview.html">&larr; Back to system overview</a>
+  <nav class="toc" aria-label="Contents"></nav>
+  <dl class="facts">
+    <dt>Status</dt><dd><span class="status" data-status="draft">Draft</span></dd>
+    <dt>Updated</dt><dd>2026-12-07</dd>
+    <dt>Module</dt><dd>Projections</dd>
+    <dt>ADRs</dt><dd><a href="../adr/0001-use-kafka-for-module-events.md">0001</a>, <a href="../adr/0007-isolate-tenants-in-a-shared-database.md">0007</a>, <a href="../adr/0008-export-telemetry-with-opentelemetry.md">0008</a>, <a href="../adr/0022-build-tenant-metrics-in-a-projections-module-read-by-the-analyst-api.md">0022</a></dd>
+  </dl>
+</aside>
+
+<main>
+<p class="eyebrow">Component</p>
+<h1>Projection Worker</h1>
+<p class="lead">The bookkeeper. It listens to what happens to incidents and keeps ready-made answers to the questions people ask about a tenant: how many incidents were opened, how the verdicts fell, how long triage took.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li>Reads the incident facts on <code>sentra.incidents</code>: <code>IncidentOpened</code> and <code>IncidentTriaged</code>. Every other message on the topic is passed over.</li>
+  <li>Keeps one row per incident in its own schema, <code>projections</code>: when it opened, its latest verdict, and when its first verdict came.</li>
+  <li>Hands the Analyst API a query that counts a tenant's rows into its numbers: incidents opened, verdicts by kind (benign, suspicious, malicious), and the average time to verdict.</li>
+  <li>Decides nothing. If it is switched off, the pipeline keeps working; only the numbers go stale.</li>
+  <li>Planned, not built: a card to a Teams webhook when an incident is escalated or an action needs approval.</li>
+</ul>
+
+<h2>How it works</h2>
+<p>Writing and reading are kept apart. The other parts store data in the shape that suits their rules. This worker builds a second copy in the shape that suits questions. Because the copy is built only from events, it can be deleted and rebuilt by reading Kafka from the start.</p>
+<p>The one idea that matters most: the worker does not keep counters. A counter cannot tell an event it has seen from a new one, so a redelivered event, or one met again in a rebuild, would count twice. Instead each incident has one row, and writing the same event to it again changes nothing: an opening time is kept once, the first verdict is the earliest one, the latest verdict is the one with the latest time. The numbers are counted from the rows when someone asks (ADR 0022).</p>
+
+<figure class="diagram" data-d2="diagrams/projection-worker.d2">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-d2-version="v0.9.0" preserveAspectRatio="xMinYMin meet" viewBox="0 0 2225 245"><svg class="d2-1304905276 d2-svg" width="2225" height="245" viewBox="-19 -36 2225 245"><style type="text/css"><![CDATA[
+.d2-1304905276 .text {
+	font-family: "d2-1304905276-font-regular";
+}
+@font-face {
+	font-family: d2-1304905276-font-regular;
+	src: url("data:application/font-woff;base64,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");
+}
+.appendix-icon {
+	filter: drop-shadow(0px 0px 32px rgba(31, 36, 58, 0.1));
+}
+.d2-1304905276 .text-bold {
+	font-family: "d2-1304905276-font-bold";
+}
+@font-face {
+	font-family: d2-1304905276-font-bold;
+	src: url("data:application/font-woff;base64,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");
+}
+.d2-1304905276 .text-italic {
+	font-family: "d2-1304905276-font-italic";
+}
+@font-face {
+	font-family: d2-1304905276-font-italic;
+	src: url("data:application/font-woff;base64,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");
+}]]></style><style type="text/css"><![CDATA[.shape {
+  shape-rendering: geometricPrecision;
+  stroke-linejoin: round;
+}
+.connection {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.blend {
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+}
+
+		.d2-1304905276 .fill-N1{fill:#0A0F25;}
+		.d2-1304905276 .fill-N2{fill:#676C7E;}
+		.d2-1304905276 .fill-N5{fill:#DEE1EB;}
+		.d2-1304905276 .fill-N7{fill:#FFFFFF;}
+		.d2-1304905276 .fill-B1{fill:#0D32B2;}
+		.d2-1304905276 .fill-B4{fill:#E3E9FD;}
+		.d2-1304905276 .fill-B5{fill:#EDF0FD;}
+		.d2-1304905276 .fill-B6{fill:#F7F8FE;}
+		.d2-1304905276 .fill-AA4{fill:#EDF0FD;}
+		.d2-1304905276 .stroke-B1{stroke:#0D32B2;}
+		.d2-1304905276 .stroke-B2{stroke:#0D32B2;}.appendix text.text{fill:#0A0F25}.md{--color-fg-default:#0A0F25;--color-fg-muted:#676C7E;--color-fg-subtle:#9499AB;--color-canvas-default:#FFFFFF;--color-canvas-subtle:#EEF1F8;--color-border-default:#0D32B2;--color-border-muted:#0D32B2;--color-neutral-muted:#EEF1F8;--color-accent-fg:#0D32B2;--color-accent-emphasis:#0D32B2;--color-attention-subtle:#676C7E;--color-danger-fg:red;}.light-code{display: block}.dark-code{display: none}@media screen and (prefers-color-scheme:dark){
+		.d2-1304905276 .fill-N1{fill:#CDD6F4;}
+		.d2-1304905276 .fill-N2{fill:#BAC2DE;}
+		.d2-1304905276 .fill-N5{fill:#45475A;}
+		.d2-1304905276 .fill-N7{fill:#1E1E2E;}
+		.d2-1304905276 .fill-B1{fill:#CBA6f7;}
+		.d2-1304905276 .fill-B4{fill:#585B70;}
+		.d2-1304905276 .fill-B5{fill:#45475A;}
+		.d2-1304905276 .fill-B6{fill:#313244;}
+		.d2-1304905276 .fill-AA4{fill:#45475A;}
+		.d2-1304905276 .stroke-B1{stroke:#CBA6f7;}
+		.d2-1304905276 .stroke-B2{stroke:#CBA6f7;}.appendix text.text{fill:#CDD6F4}.md{--color-fg-default:#CDD6F4;--color-fg-muted:#BAC2DE;--color-fg-subtle:#A6ADC8;--color-canvas-default:#1E1E2E;--color-canvas-subtle:#313244;--color-border-default:#CBA6f7;--color-border-muted:#CBA6f7;--color-neutral-muted:#313244;--color-accent-fg:#CBA6f7;--color-accent-emphasis:#CBA6f7;--color-attention-subtle:#BAC2DE;--color-danger-fg:red;}.light-code{display: none}.dark-code{display: block}}]]></style><a href="./kafka.html" xlink:href="./kafka.html"><g class="a2Fma2E="><g class="shape" ><path d="M 36 62 H 201 C 225 62 225 92 225 95 C 225 98 225 128 201 128 H 36 C 12 128 12 98 12 95 C 12 92 12 62 36 62 Z" class=" stroke-B1 fill-N5" style="stroke-width:2;" /><path d="M 201 62 C 177 62 177 92 177 95 C 177 98 177 128 201 128" class=" stroke-B1 fill-N5" style="stroke-width:2;" /></g><text x="106.5" y="100.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">sentra.incidents</text></g></a><g class="d29ya2Vy"><g class="shape" ><rect x="586" y="12" width="315" height="166" rx="12" class=" stroke-B1 fill-B4" style="stroke-width:2;" /></g><text x="743.5" y="45" class="text fill-N1" style="text-anchor:middle;font-size:28px">Projection Worker</text></g><a href="./postgresql.html" xlink:href="./postgresql.html"><g class="cGc="><g class="shape" ><path d="M 1089 60 C 1089 36 1201 36 1214 36 C 1226 36 1338 36 1338 60 V 130 C 1338 154 1226 154 1214 154 C 1201 154 1089 154 1089 130 V 60 Z" class=" stroke-B1 fill-AA4" style="stroke-width:2;" /><path d="M 1089 60 C 1089 84 1201 84 1214 84 C 1226 84 1338 84 1338 60" class=" stroke-B1 fill-AA4" style="stroke-width:2;" /></g><text x="1213.5" y="112.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">projections.incident_metrics</text></g></a><a href="./analyst-api.html" xlink:href="./analyst-api.html"><g class="YXBp"><g class="shape" ><rect x="1514" y="12" width="315" height="166" rx="12" class=" stroke-B1 fill-B4" style="stroke-width:2;" /></g><text x="1671.5" y="45" class="text fill-N1" style="text-anchor:middle;font-size:28px">Analyst API</text></g></a><a href="./web-app.html" xlink:href="./web-app.html"><g class="d2Vi external"><g class="shape" ><rect x="2052" y="62" width="106" height="66" rx="8" class=" stroke-B2 fill-B6" style="stroke-width:2;stroke-dasharray:8.000000,7.892511;" /></g><text x="2105" y="100.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Web app</text></g></a><g class="d29ya2VyLm1ldHJpY3M= part"><g class="shape" ><rect x="636" y="62" width="215" height="66" rx="8" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="743.5" y="100.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Write the incident&#39;s row</text></g><g class="YXBpLnF1ZXJ5 part"><g class="shape" ><rect x="1564" y="62" width="215" height="66" rx="8" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="1671.5" y="100.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Count the tenant&#39;s rows</text></g><g class="KGthZmthIC0mZ3Q7IHdvcmtlci5tZXRyaWNzKVswXQ=="><marker id="mk-d2-1304905276-3488378134" markerWidth="10" markerHeight="12" refX="7" refY="6" viewBox="0 0 10 12" orient="auto" markerUnits="userSpaceOnUse"> <polygon points="0,0 10,6 0,12" class="connection fill-B1" stroke-width="2" /> </marker><path d="M 227 95 L 632 95" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-1304905276-3488378134)" mask="url(#d2-1304905276)" /><text x="431" y="101" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">IncidentOpened, IncidentTriaged</text></g><g class="KHdvcmtlci5tZXRyaWNzIC0mZ3Q7IHBnKVswXQ=="><path d="M 853 95 L 1085 95" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-1304905276-3488378134)" mask="url(#d2-1304905276)" /><text x="970.5" y="101" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">upsert</text></g><g class="KHBnIC0mZ3Q7IGFwaS5xdWVyeSlbMF0="><path d="M 1340 95 L 1560 95" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-1304905276-3488378134)" mask="url(#d2-1304905276)" /><text x="1451.5" y="101" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">read</text></g><g class="KGFwaS5xdWVyeSAtJmd0OyB3ZWIpWzBd"><path d="M 1781 95 L 2048 95" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-1304905276-3488378134)" mask="url(#d2-1304905276)" /><text x="1916" y="101" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">GET metrics</text></g><g transform="translate(185 46)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-1304905276-NNQWM23B)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-1304905276-NNQWM23B">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><g transform="translate(1302 29)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-1304905276-OBTQ)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-1304905276-OBTQ">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><g transform="translate(1813 -4)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-1304905276-MFYGS)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-1304905276-MFYGS">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><g transform="translate(2142 46)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-1304905276-O5SWE)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-1304905276-O5SWE">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><mask id="d2-1304905276" maskUnits="userSpaceOnUse" x="-19" y="-36" width="2225" height="245">
+<rect x="-19" y="-36" width="2225" height="245" fill="white"></rect>
+<rect x="321" y="85" width="220" height="21" fill="black"></rect>
+<rect x="947" y="85" width="47" height="21" fill="black"></rect>
+<rect x="1434" y="85" width="35" height="21" fill="black"></rect>
+<rect x="1875" y="85" width="82" height="21" fill="black"></rect>
+</mask></svg></svg>
+<figcaption>Figure 1. Incident facts in, a row per incident out; the Analyst API counts the rows when asked.</figcaption>
+</figure>
+
+<p>The module is one project, <code>Sentra.Projections</code>, used by two hosts. The Projection Worker runs its handlers. The Analyst API runs its query and the endpoint <code>GET /tenants/{tenantId}/metrics</code>, so the web app keeps talking to one API. The Analyst module itself knows nothing of it.</p>
+
+<h2>Technology behind the scenes</h2>
+<div class="table"><table>
+  <tr><th>Technology</th><th>What it is</th><th>Why it is used here</th></tr>
+  <tr><td>Read model (CQRS)</td><td>A separate set of tables shaped for reading</td><td>Numbers without touching the other modules' tables</td></tr>
+  <tr><td>Wolverine handlers</td><td>Methods called for each event type</td><td>One small handler per event that writes the incident's row</td></tr>
+  <tr><td>Kafka consumer group</td><td>This worker's own reading position, <code>sentra-projections</code> unless <code>Projections:ConsumerGroup</code> says otherwise</td><td>A new group from the oldest message rebuilds everything</td></tr>
+  <tr><td>EF Core with a tenant query filter</td><td>Every query of the table stays inside one tenant</td><td>The same net as every other module (ADR 0007)</td></tr>
+</table></div>
+
+<h2>When things go wrong</h2>
+<ul>
+  <li><b>The numbers look wrong:</b> stop the worker, drop the schemas <code>projections</code> and <code>wolverine_projections</code>, and start it with a new <code>Projections:ConsumerGroup</code>. It reads the topic from the start and ends with the same metrics, as far as Kafka still holds the events: the topic keeps the broker's retention, seven days by default (ADR 0022).</li>
+  <li><b>An event is delivered twice:</b> the inbox skips a quick redelivery; any other second copy writes the same values to the incident's row again.</li>
+  <li><b>A verdict arrives before its opening:</b> the row is created by whichever comes first; the time to verdict is known once both have arrived.</li>
+  <li><b>The database is away:</b> the message is retried, then set aside as a dead letter.</li>
+</ul>
+</main>
+</div>
+
+<script type="module">
+  // Contents: one link per section heading, with the section in view highlighted.
+  const toc = document.querySelector('.toc');
+  const links = new Map();
+  for (const h of document.querySelectorAll('main h2')) {
+    h.id ||= h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.textContent = h.textContent;
+    toc.append(a);
+    links.set(h, a);
+  }
+  const spy = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      for (const a of links.values()) a.classList.remove('active');
+      links.get(e.target).classList.add('active');
+    }
+  }, { rootMargin: '0px 0px -75% 0px' });
+  for (const h of links.keys()) spy.observe(h);
+
+  for (const figure of document.querySelectorAll('figure.diagram')) {
+    const svg = figure.querySelector('svg');
+    if (svg) mountViewer(figure, svg);
+  }
+
+  // Wraps an SVG in a viewer: pan (drag, arrow keys), zoom (wheel, pinch, buttons, + and -), fit (0, double-click), expand (f, Esc).
+  // A click without dragging goes through to the diagram, so linked shapes open their page.
+  function mountViewer(figure, svg) {
+    const box = svg.viewBox && svg.viewBox.baseVal;
+    const w = box && box.width ? box.width : svg.getBoundingClientRect().width;
+    const h = box && box.height ? box.height : svg.getBoundingClientRect().height;
+    svg.removeAttribute('style');
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+
+    const view = document.createElement('div');
+    view.className = 'diagram-view';
+    view.tabIndex = 0;
+    view.setAttribute('role', 'group');
+    view.setAttribute('aria-label', 'Diagram. Drag to pan, scroll to zoom, plus and minus to zoom, zero to fit, F to expand.');
+    const stage = document.createElement('div');
+    stage.className = 'diagram-stage';
+    svg.replaceWith(view);
+    stage.append(svg);
+
+    const tools = document.createElement('div');
+    tools.className = 'diagram-tools';
+    const button = (label, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.title = title; b.setAttribute('aria-label', title);
+      b.addEventListener('click', fn);
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('dblclick', e => e.stopPropagation());
+      tools.append(b);
+      return b;
+    };
+    const hint = document.createElement('div');
+    hint.className = 'diagram-hint';
+    hint.textContent = svg.querySelector('a') ? 'click a part to open it · drag to pan · scroll to zoom' : 'drag to pan · scroll to zoom';
+    view.append(stage, tools, hint);
+    // The frame takes the diagram's shape, so a tall diagram is not shrunk into a short box.
+    const ideal = h * Math.min(1, (view.clientWidth - 48) / w) + 110;
+    view.style.setProperty('--frame-height', Math.round(Math.min(Math.max(ideal, 340), 860)) + 'px');
+
+    const MIN = 0.1, MAX = 8;
+    let scale = 1, x = 0, y = 0;
+    const apply = () => { stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
+    const zoomAt = (cx, cy, factor) => {
+      const next = Math.min(MAX, Math.max(MIN, scale * factor));
+      x = cx - (cx - x) * (next / scale);
+      y = cy - (cy - y) * (next / scale);
+      scale = next;
+      apply();
+    };
+    const centre = () => [view.clientWidth / 2, view.clientHeight / 2];
+    const fit = () => {
+      scale = Math.min(view.clientWidth / w, view.clientHeight / h, 1.5) * 0.92;
+      x = (view.clientWidth - w * scale) / 2;
+      y = (view.clientHeight - h * scale) / 2;
+      apply();
+    };
+    const setFull = on => {
+      figure.classList.toggle('is-full', on);
+      full.textContent = on ? 'Close' : 'Expand';
+      document.documentElement.style.overflow = on ? 'hidden' : '';
+      if (on) view.focus();
+    };
+
+    button('−', 'Zoom out', () => zoomAt(...centre(), 0.8));
+    button('+', 'Zoom in', () => zoomAt(...centre(), 1.25));
+    button('Fit', 'Fit to view', fit);
+    const full = button('Expand', 'Expand to full window', () => setFull(!figure.classList.contains('is-full')));
+
+    view.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = view.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
+
+    const pointers = new Map();
+    let pinch = 0, start = [0, 0], moved = false;
+    view.addEventListener('pointerdown', e => {
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      start = [e.clientX, e.clientY];
+      moved = false;
+    });
+    view.addEventListener('pointermove', e => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      if (!moved && pointers.size === 1 && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) return;
+      if (!moved) { moved = true; view.setPointerCapture(e.pointerId); view.classList.add('dragging'); }
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pointers.size === 1) {
+        x += e.clientX - prev[0]; y += e.clientY - prev[1]; apply();
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const r = view.getBoundingClientRect();
+        if (pinch) zoomAt((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top, dist / pinch);
+        pinch = dist;
+      }
+    });
+    const release = e => {
+      pointers.delete(e.pointerId);
+      pinch = 0;
+      if (!pointers.size) view.classList.remove('dragging');
+    };
+    view.addEventListener('pointerup', release);
+    view.addEventListener('pointercancel', release);
+    view.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
+    view.addEventListener('dblclick', e => { if (!e.target.closest('a')) fit(); });
+
+    view.addEventListener('keydown', e => {
+      const step = 60;
+      const keys = {
+        '+': () => zoomAt(...centre(), 1.25), '=': () => zoomAt(...centre(), 1.25),
+        '-': () => zoomAt(...centre(), 0.8), '0': fit,
+        f: () => setFull(!figure.classList.contains('is-full')),
+        Escape: () => setFull(false),
+        ArrowLeft: () => { x += step; apply(); }, ArrowRight: () => { x -= step; apply(); },
+        ArrowUp: () => { y += step; apply(); }, ArrowDown: () => { y -= step; apply(); },
+      };
+      if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+    });
+
+    new ResizeObserver(fit).observe(view);
+    fit();
+  }
+</script>
+</body>
+</html>

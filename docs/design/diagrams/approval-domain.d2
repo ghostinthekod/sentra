@@ -1,0 +1,32 @@
+direction: right
+ResponseAction: {
+  shape: class
+  +Id: ResponseActionId
+  +Status: ResponseActionStatus
+  +Approve(analyst, at): ApprovalResult
+  +Reject(analyst, at): ApprovalResult
+  +Expire(at): ApprovalResult
+  +ApprovalDeadline: DateTimeOffset?
+  +Version: int
+}
+HeldResponseAction: {
+  shape: class
+  +Id: ResponseActionId
+  +TenantId: TenantId
+  +IncidentId: IncidentId
+  +Kind: ResponseActionKind
+  +Target: Entity
+  +Reason: string
+  +HeldAt: DateTimeOffset
+  +ApprovalDeadline: DateTimeOffset?
+  +Decision: ApprovalDecision?
+  +DecidedBy: AnalystId?
+  +DecidedAt: DateTimeOffset?
+  +ExpiredAt: DateTimeOffset?
+  +Status: HeldActionStatus
+  +Version: int
+  +Hold(id, tenantId, incidentId, kind, target, reason, heldAt, approvalDeadline): HeldResponseAction
+  +Decide(decision, analyst, at): DecideResult
+  +Expire(at): bool
+}
+HeldResponseAction -> ResponseAction: same id, other module {style.stroke-dash: 4}

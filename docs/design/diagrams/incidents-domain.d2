@@ -1,0 +1,53 @@
+direction: right
+Incident: {
+  shape: class
+  +Id: IncidentId
+  +TenantId: TenantId
+  +Entity: Entity
+  +OpenedAt: DateTimeOffset
+  +WindowEndsAt: DateTimeOffset
+  +Status: IncidentStatus
+  +Verdict: Verdict?
+  +TriagedAlertCount: int?
+  +EscalatedAt: DateTimeOffset?
+  +ResponseRequestedAt: DateTimeOffset?
+  +Version: int
+  +Alerts: IReadOnlyCollection<IncidentAlert>
+  +FirstOccurrence: DateTimeOffset
+  +Trail: IReadOnlyList<Lookup>
+  +Open(id, tenantId, entity, firstAlert, window): Incident
+  +TryAdd(alert): bool
+  +AwaitsTriageOf(alertCount): bool
+  +TryRecordVerdict(verdict, trail, decidedBy, alertCount, at): bool
+}
+IncidentAlert: {
+  shape: class
+  +AlertId: AlertId
+  +Title: string
+  +Severity: Severity
+  +OccurredAt: DateTimeOffset
+  +ReceivedAt: DateTimeOffset
+}
+Entity: {
+  shape: class
+  +Kind: EntityKind
+  +Id: string
+}
+Verdict: {
+  shape: class
+  +Kind: VerdictKind
+  +Confidence: double
+  +Reasons: IReadOnlyList<string>
+  +ForAnAnalyst(reason): Verdict
+  +OrSuspiciousBelow(confidenceThreshold): Verdict
+}
+Lookup: {
+  shape: class
+  +Tool: string
+  +Input: string
+  +Result: string
+}
+Incident -> IncidentAlert: 1..*
+Incident -> Entity: about
+Incident -> Verdict: 0..1
+Incident -> Lookup: 0..* trail

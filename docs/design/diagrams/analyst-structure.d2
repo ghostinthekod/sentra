@@ -1,0 +1,13 @@
+direction: down
+classes: {
+  layer: {style: {border-radius: 8; shadow: true}}
+}
+host: Host\nAnalyst API {class: layer; link: ./analyst-api.html}
+infra: Infrastructure\nEF Core, Kafka listener and publisher,\ninbox and outbox {class: layer}
+app: Application\nIncidentEscalatedHandler,\nclaim and close use cases,\nports (repository, unit of work, open escalations) {class: layer}
+domain: Domain\nEscalation {class: layer}
+contracts: Sentra.Contracts {style.stroke-dash: 4}
+host -> infra
+infra -> app
+app -> domain
+app -> contracts: messages

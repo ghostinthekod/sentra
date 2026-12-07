@@ -1,0 +1,41 @@
+<!--
+title: Kafka
+kind: Component
+status: draft
+updated: 2026-12-04
+module: Messaging
+adrs: 0001, 0002
+up: system-overview.html
+-->
+<p class="lead">The shared log that connects every part of Sentra. Parts write down what happened; other parts read it at their own pace. Nothing is deleted when it is read, so history can be replayed.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li>Stores events in three topics: alerts, incidents and responses.</li>
+  <li>Keeps events about the same user or device in order, by using tenant + entity as the message key.</li>
+  <li>Lets several copies of a worker share the load without two of them handling the same event.</li>
+  <li>Keeps events for a retention period, so a new reader can start from the beginning.</li>
+</ul>
+
+<h2>How it works</h2>
+<p>A topic is split into partitions. The message key decides the partition, so everything about one user lands in the same partition and stays in order. Each worker type is a consumer group; Kafka gives every partition to exactly one member of the group, and remembers how far that group has read.</p>
+
+<figure class="diagram" data-d2="diagrams/kafka.d2">
+  <figcaption>Figure 1. Who writes to and reads from each topic.</figcaption>
+</figure>
+
+<h2>Technology behind the scenes</h2>
+<div class="table"><table>
+  <tr><th>Technology</th><th>What it is</th><th>Why it is used here</th></tr>
+  <tr><td>Apache Kafka</td><td>A distributed, append-only event log</td><td>Ordering per key, scaling by partitions, and replay</td></tr>
+  <tr><td>Azure Event Hubs</td><td>Azure's managed event streaming service with a Kafka-compatible endpoint</td><td>The same Kafka clients work in Azure with no brokers to run</td></tr>
+  <tr><td>Wolverine Kafka transport</td><td>Wolverine's adapter that publishes to and consumes from Kafka</td><td>Handlers stay plain methods; retries and the inbox come with it</td></tr>
+  <tr><td>.NET Aspire</td><td>Local orchestration for .NET apps and their containers</td><td>Starts a Kafka container next to the services with one command</td></tr>
+</table></div>
+
+<h2>When things go wrong</h2>
+<ul>
+  <li><b>A message keeps failing:</b> after a few retries it is moved to a dead-letter store, so the partition is not blocked. The Analyst API lists and replays its own; the workers' dead letters are not shown there yet (ADR 0013).</li>
+  <li><b>A worker crashes mid-message:</b> Kafka hands the partition to another copy, which reads the message again. The inbox makes the second attempt harmless.</li>
+  <li><b>Replay:</b> start a new consumer group at the beginning of a topic. Never replay responses into a live executor; that would repeat real actions.</li>
+</ul>

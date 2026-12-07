@@ -1,0 +1,49 @@
+<!--
+title: Analyst API
+kind: Component
+status: draft
+updated: 2026-12-07
+module: Analyst
+adrs: 0002, 0007, 0011, 0013, 0015, 0024
+up: system-overview.html
+-->
+<p class="lead">The door for people. Everything a human analyst sees or does in the web app goes through this API: reading incidents, taking one on, approving an action.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li>Answers only a caller with a valid Entra ID token, and only for the tenants its roles name; dead letters need the operator role (<a href="./sign-in.html">sign-in</a>).</li>
+  <li>Lists a tenant's incidents with their state and verdict, for the web app's <a href="./incident-list.html">live incident list</a>.</li>
+  <li>Shows one incident with its alerts, the verdict's reasons, the agent's trail and who decided: the <a href="./incident-detail.html">incident detail</a>.</li>
+  <li>Lists escalated incidents and lets an analyst claim and close them.</li>
+  <li>Shows actions waiting for approval and records the analyst's yes or no.</li>
+  <li>Serves per-tenant metrics prepared by the <a href="./projection-worker.html">Projection Worker</a>, through the Projections module's own query hosted here (ADR 0022).</li>
+  <li>Lists the messages it set aside after its retries (dead letters) and replays one on request. The other hosts' dead letters are not shown yet.</li>
+  <li>Pushes every change to an incident to the browsers that watch its tenant, through a SignalR hub.</li>
+  <li>Pushes every change to a held response action through a second hub, for the <a href="./approvals-screen.html">approvals screen</a> with its countdown.</li>
+  <li>Describes its endpoints as OpenAPI, from which the web app's types are generated.</li>
+</ul>
+
+<h2>How it works</h2>
+<p>Escalations are the first thing built: the API listens for <code>IncidentEscalated</code>, keeps each escalation in its own schema, lists a tenant's open ones, and lets an analyst claim one and close it with an outcome. The design is in the <a href="analyst.html">Analyst module</a> page.</p>
+<p>The API does not carry out an approval itself. It records the analyst's decision as an event; the Response Worker picks it up and acts. That way a decision is handled the same whether it comes from a person, a policy or a timeout. The design is in the <a href="approval.html">approval</a> page.</p>
+
+<figure class="diagram" data-d2="diagrams/analyst-api.d2">
+  <figcaption>Figure 1. What the API offers and what it talks to.</figcaption>
+</figure>
+
+<h2>Technology behind the scenes</h2>
+<div class="table"><table>
+  <tr><th>Technology</th><th>What it is</th><th>Why it is used here</th></tr>
+  <tr><td>ASP.NET Core minimal APIs</td><td>Lightweight HTTP endpoints</td><td>A handful of endpoints grouped by feature</td></tr>
+  <tr><td>SignalR</td><td>ASP.NET Core's real-time library over WebSockets</td><td>The incident list updates without the page polling</td></tr>
+  <tr><td>Entra ID + JWT bearer</td><td>Sign-in with Microsoft identities; the API checks the token</td><td>Knows who the analyst is and which tenants they may see</td></tr>
+  <tr><td>OpenAPI</td><td>A generated description of the endpoints</td><td>The web app's client and a try-it-out page come from it</td></tr>
+  <tr><td>EF Core, read-only queries</td><td>Queries without change tracking</td><td>Fast list pages</td></tr>
+</table></div>
+
+<h2>When things go wrong</h2>
+<ul>
+  <li><b>Two analysts claim the same incident:</b> the second claim is answered 409 with the name of the analyst who has it; of two claims at the same moment one wins.</li>
+  <li><b>An approval arrives after the timeout:</b> the API answers 409 and says the action expired. If the click and the expiry cross on the way, the API accepts the click, the Response Worker ignores the decision, and the action leaves the list as expired a moment later.</li>
+  <li><b>An analyst asks for another tenant's incident:</b> the tenant in the token does not match and the request is refused.</li>
+</ul>

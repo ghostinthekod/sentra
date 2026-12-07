@@ -1,0 +1,72 @@
+<!--
+title: Sign-in and tenant access
+kind: Design document
+status: draft
+updated: 2026-12-07
+module: Ingestion, Analyst, Projections
+adrs: 0007, 0013, 0024
+up: system-overview.html
+-->
+<p class="lead">Analysts sign in to the web app with a Microsoft identity, and every call to a Sentra API carries an Entra ID access token. The APIs check the token and answer only for the tenants its app roles name: one role per tenant, <code>tenant:&lt;tenant id&gt;</code>, and <code>operator</code> for what belongs to no tenant. The trade-off: one policy covers analysts and applications alike, at the price of a new app role for each new tenant (ADR 0024).</p>
+
+<h2>Context</h2>
+<p>Until ticket 28 the APIs answered anyone. Tenants were kept apart in the database (ADR 0007), but nothing checked who asked for a tenant's data, or who posted alerts for it. A Sentra tenant is a customer organisation, not the Entra directory the analyst signs in with: one directory, the operator's, holds analysts who work for many tenants.</p>
+
+<h2>Goals and non-goals</h2>
+<ul>
+  <li><b>Goal:</b> a request without a valid token is refused with 401; a request for a tenant the token does not name is refused with 403. Checked by the Analyst and Ingestion API tests.</li>
+  <li><b>Goal:</b> the Ingestion API takes an alert only from a caller whose roles name the tenant in the route, whether an analyst in the web app or an application such as the simulator with an app-only token.</li>
+  <li><b>Goal:</b> a browser watches a tenant's live changes only if its token names the tenant.</li>
+  <li><b>Goal:</b> local runs and the tests need no Entra directory; a deployment that forgets the settings is closed, not open.</li>
+  <li><b>Non-goal:</b> taking the analyst's name for claims, closes and approval decisions from the token. The request body still names the analyst.</li>
+  <li><b>Non-goal:</b> showing only the tenants the analyst may see in the web app's tenant picker; the APIs refuse the others.</li>
+  <li><b>Non-goal:</b> creating the app registrations. That is done once by hand in the directory, as below.</li>
+</ul>
+
+<h2>Structure</h2>
+<p>All of it sits in <code>Sentra.ServiceDefaults</code>, which every host already uses, so the rule is the same in both APIs:</p>
+<div class="table"><table>
+  <tr><th>Part</th><th>Job</th></tr>
+  <tr><td><code>AddSentraSignIn</code></td><td>Checks the bearer token against <code>Authentication:Authority</code> and <code>Authentication:Audience</code>, and adds the three policies. With <code>Authentication:Enabled=false</code> every policy lets everyone in.</td></tr>
+  <tr><td><code>SentraPolicies.Tenant</code></td><td>The caller's roles include <code>tenant:</code> and the tenant in the route, or the tenant a hub passes in.</td></tr>
+  <tr><td><code>SentraPolicies.Operator</code></td><td>The caller has the <code>operator</code> role: the dead-letter endpoints.</td></tr>
+  <tr><td><code>SentraPolicies.SignedIn</code></td><td>Any valid token: connecting to a hub.</td></tr>
+</table></div>
+<p>Each API's <code>Program.cs</code> maps its tenant routes inside one route group that asks for the tenant policy, so an endpoint does not have to remember it. A test in each API checks that every route with a <code>{tenantId}</code> asks for it.</p>
+<p>The AppHost reads its own <code>SignIn</code> settings (<code>Authority</code>, <code>Audience</code>, <code>WebClientId</code>, <code>Scope</code>). With an authority it passes them to the APIs and, as <code>VITE_ENTRA_*</code>, to the web app; without one it sets <code>Authentication__Enabled=false</code> on the APIs, and the web app runs without sign-in.</p>
+
+<h2>Behaviour</h2>
+<figure class="diagram" data-d2="diagrams/sign-in.d2">
+  <figcaption>Figure 1. The web app signs in once, then sends the token with every call; the API checks the tenant on each one.</figcaption>
+</figure>
+<ul>
+  <li><b>Not signed in yet:</b> the web app sends the analyst to Microsoft's sign-in page (MSAL redirect) before showing anything.</li>
+  <li><b>Token expired:</b> MSAL renews it silently; when it cannot, the analyst is sent to sign in again.</li>
+  <li><b>Hubs:</b> a WebSocket cannot carry a header, so the token goes in the <code>access_token</code> query string, which the API reads only on <code>/hubs</code>. <code>WatchTenant</code> asks the tenant policy and refuses with a hub error.</li>
+  <li><b>No retry, no messages:</b> sign-in happens at the HTTP edge. Messages between modules carry their tenant as before and are not signed.</li>
+</ul>
+
+<h2>Domain model</h2>
+<p>No aggregate changes: access is decided before a request reaches a use case.</p>
+
+<h2>Messages</h2>
+<p>No new messages.</p>
+
+<h2>Setting up a directory</h2>
+<ol>
+  <li>Register the Sentra API; expose a scope (such as <code>access</code>) and add app roles <code>operator</code> and <code>tenant:&lt;id&gt;</code> for each tenant, allowed for users and applications.</li>
+  <li>Register the web app as a single-page application with the web app's address as redirect URI, and give it the API's scope.</li>
+  <li>Assign analysts their tenants' roles, and the simulator's application the roles of the tenants it posts for.</li>
+  <li>Set the AppHost's <code>SignIn:Authority</code> (<code>https://login.microsoftonline.com/&lt;directory id&gt;/v2.0</code>), <code>SignIn:Audience</code> (the API's client id), <code>SignIn:WebClientId</code> and <code>SignIn:Scope</code>, for example as user secrets.</li>
+  <li>Give the simulator a token with <code>--token</code>.</li>
+</ol>
+
+<h2>Alternatives considered</h2>
+<p>A custom claim with tenant ids, security groups per tenant, a table of Sentra's own, and sign-in off unless configured: weighed in ADR 0024.</p>
+
+<h2>Risks and open questions</h2>
+<ul>
+  <li><b>Assumption:</b> Entra v2 access tokens for the API carry assigned app roles in <code>roles</code> for users and for applications. Documented by Microsoft; not yet tried against a real directory in this project.</li>
+  <li><b>Assumption:</b> the audience of a v2 token is the API's client id. If the registration is set to issue v1 tokens, the audience is the App ID URI instead.</li>
+  <li>Many tenants mean many app roles; a product with many would move to a custom claims provider.</li>
+</ul>

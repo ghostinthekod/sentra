@@ -1,0 +1,21 @@
+direction: right
+classes: {
+  external: {style: {stroke-dash: 4; border-radius: 8}}
+  part: {style: {border-radius: 8}}
+}
+hosts: .NET hosts {class: part; link: ./system-overview.html}
+aspire: Aspire dashboard {class: external}
+kafka: Kafka {shape: queue; link: ./kafka.html}
+lgtm: grafana/otel-lgtm {
+  style.border-radius: 12
+  collector: Collector {class: part}
+  prometheus: Prometheus {shape: cylinder}
+  grafana: Grafana {class: part}
+  collector -> prometheus: metrics
+  prometheus -> grafana: dashboard, lag alert
+}
+operator: Operator {shape: person}
+hosts -> aspire: OTLP
+hosts -> lgtm.collector: OTLP
+lgtm.collector -> kafka: consumer group lag
+lgtm.grafana -> operator: Sentra consumer lag

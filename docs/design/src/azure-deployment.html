@@ -1,0 +1,71 @@
+<!--
+title: Azure deployment
+kind: Design document
+status: draft
+updated: 2026-12-07
+module: none
+adrs: 0006, 0027, 0024, 0008, 0026
+up: system-overview.html
+-->
+<p class="lead">Sentra goes to Azure in one command: <code>azd up</code> reads the AppHost in publish mode and provisions a Container Apps environment with the five hosts, Event Hubs as the Kafka endpoint, PostgreSQL flexible server and Application Insights. The hosts are the same builds as locally; configuration switches them from the Kafka container to Event Hubs, which they sign in to as their managed identity. The trade-off: no Kafka key exists anywhere, but the sign-in is proven only up to the token request until a subscription is used.</p>
+
+<h2>Context</h2>
+<p>ADR 0006 chose Container Apps with the AppHost's app model as the one description of the system. Ticket 30 asks for the deployment itself: Event Hubs for Kafka, Application Insights for telemetry, and no code that differs between a local run and Azure. Each module sets up Kafka in its own Infrastructure; the hosts only compose.</p>
+
+<h2>Goals and non-goals</h2>
+<ul>
+  <li><b>Goal:</b> in publish mode the AppHost describes Container Apps, Event Hubs Standard, PostgreSQL flexible server and Application Insights, and nothing local (tested on the app model).</li>
+  <li><b>Goal:</b> every host gets <code>Kafka:SignIn=EntraId</code> and the Event Hubs host name on port 9093, and signs in with <code>SASL_SSL</code> and <code>OAUTHBEARER</code>, its producer, consumer and admin clients each asking the managed identity for a token (the Pipeline Worker is built and tested; the other hosts are held to the shared setup by an architecture test).</li>
+  <li><b>Goal:</b> with <code>APPLICATIONINSIGHTS_CONNECTION_STRING</code> set, every host exports traces, metrics and logs there (tested against a recording endpoint).</li>
+  <li><b>Goal:</b> only the two APIs are reachable from outside; publishing without an Entra ID directory is refused.</li>
+  <li><b>Non-goal:</b> deploying the web app; its dev server stays local and a static build is a follow-up.</li>
+  <li><b>Non-goal:</b> the Grafana stack in Azure; Application Insights and Azure Monitor take its place.</li>
+  <li><b>Non-goal:</b> scaling workers on consumer lag; Container Apps applies its default HTTP scale rule, so replicas follow requests (ADR 0027 amends ADR 0006 here).</li>
+</ul>
+
+<h2>Structure</h2>
+<figure class="diagram" data-d2="diagrams/azure-deployment.d2">
+  <figcaption>Figure 1. What <code>azd up</code> provisions from the AppHost, and how the hosts reach it.</figcaption>
+</figure>
+<p>The AppHost chooses a backbone by execution context: <code>LocalBackbone</code> (PostgreSQL and Kafka containers, the Grafana stack) for a run, <code>AzureBackbone</code> for publishing. Each host is described once and wired to whichever was chosen.</p>
+<div class="table"><table>
+  <tr><th>Resource</th><th>Name in the app model</th><th>Given to the hosts as</th></tr>
+  <tr><td>Container Apps environment (with a registry)</td><td><code>environment</code></td><td>Where they run; HTTP endpoints served over HTTPS on 443</td></tr>
+  <tr><td>Event Hubs namespace, Standard</td><td><code>kafka</code></td><td><code>ConnectionStrings__kafka</code> = host name<code>:9093</code>, <code>Kafka__SignIn=EntraId</code>, Data Owner role for the host's identity</td></tr>
+  <tr><td>PostgreSQL flexible server, database <code>sentra</code></td><td><code>postgres</code>, <code>sentra</code></td><td><code>ConnectionStrings__sentra</code>, its password kept in Key Vault</td></tr>
+  <tr><td>Application Insights</td><td><code>insights</code></td><td><code>APPLICATIONINSIGHTS_CONNECTION_STRING</code></td></tr>
+  <tr><td>Aspire dashboard (part of the environment by default)</td><td>in <code>environment</code></td><td>Possibly an OTLP endpoint as well; not checked</td></tr>
+  <tr><td>Parameters</td><td><code>postgres-user</code>, <code>postgres-password</code> (secret)</td><td>Asked for by <code>azd up</code></td></tr>
+</table></div>
+
+<h2>Behaviour</h2>
+<p>A host starts, its module sets up Kafka against the bootstrap address, and then <code>SignInToKafka</code> from <code>Sentra.KafkaSignIn</code> reads <code>Kafka:SignIn</code>. With <code>EntraId</code> it switches the producer, consumer and admin clients to <code>SASL_SSL</code> with <code>OAUTHBEARER</code> and gives each a refresh handler that asks the managed identity for a token with the scope <code>https://&lt;namespace&gt;/.default</code>. The user-assigned identity Aspire creates per app is named by <code>AZURE_CLIENT_ID</code>.</p>
+<ul>
+  <li><b>No token:</b> the handler reports the failure to librdkafka, which tries again at its next refresh; until then the host cannot send or receive.</li>
+  <li><b>Unknown <code>Kafka:SignIn</code> value:</b> the host refuses to start.</li>
+  <li><b>Retries, duplicates and dead letters:</b> unchanged from a local run; each worker serves its own dead letters (ADR 0026) behind the Operator role.</li>
+  <li><b>Telemetry:</b> the hosts export to Application Insights, and to an OTLP collector only if the environment names one; Grafana stays local.</li>
+</ul>
+
+<h2>Domain model</h2>
+<p>Does not apply: deployment changes no aggregate.</p>
+
+<h2>Messages</h2>
+<p>Does not apply: the same messages travel on the same topics; Event Hubs creates them as event hubs on first use.</p>
+
+<h2>Alternatives considered</h2>
+<ul>
+  <li><b>SASL PLAIN with the namespace connection string:</b> only configuration, but a long-lived key and local auth switched back on (ADR 0027).</li>
+  <li><b>Token code in each module's messaging setup:</b> five copies, and Azure.Identity in every Infrastructure project.</li>
+  <li><b>PostgreSQL with Entra sign-in:</b> no password, but a token callback in every <code>DbContext</code> setup.</li>
+  <li><b>Hand-written Bicep:</b> a second description of the system that drifts from the AppHost.</li>
+</ul>
+
+<h2>Risks and open questions</h2>
+<ul>
+  <li><b>Assumption:</b> Event Hubs accepts the Container Apps identity's token over Kafka and lets a Data Owner create topics through the admin protocol. Check with the first <code>azd up</code>.</li>
+  <li><b>Assumption:</b> Container Apps can scale workers on Kafka lag against Event Hubs (ADR 0006). Not attempted.</li>
+  <li><b>Checked locally:</b> replicas starting together on an empty database migrate one at a time under a PostgreSQL advisory lock (ticket 31; EF Core's own lock was not enough).</li>
+  <li><b>Not tested:</b> which managed identity <code>AZURE_CLIENT_ID</code> selects.</li>
+  <li><b>Open:</b> nothing has been deployed: <code>azd</code> is not installed here and no subscription was used.</li>
+</ul>

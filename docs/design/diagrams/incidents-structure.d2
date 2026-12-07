@@ -1,0 +1,13 @@
+direction: down
+classes: {
+  layer: {style: {border-radius: 8; shadow: true}}
+}
+host: Host\nPipeline Worker {class: layer; link: ./pipeline-worker.html}
+infra: Infrastructure\nEF Core, Kafka, outbox,\ntriage agent, sign-in and incident history {class: layer}
+app: Application\nhandlers, triage engines,\nports (repository, ISignInHistory,\nIIncidentHistory) {class: layer}
+domain: Domain\nIncident, Verdict, Lookup {class: layer}
+contracts: Sentra.Contracts {style.stroke-dash: 4}
+host -> infra
+infra -> app
+app -> domain
+app -> contracts: messages

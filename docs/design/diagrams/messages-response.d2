@@ -1,0 +1,31 @@
+direction: down
+classes: {
+  fact: {style: {border-radius: 6; shadow: true}}
+  command: {shape: hexagon}
+  planned: {style: {border-radius: 6; stroke-dash: 4}}
+}
+request: RequestResponseAction {class: command}
+held: ResponseActionHeld {class: fact}
+decided: ApprovalDecided {class: fact}
+approved: ResponseActionApproved {class: fact}
+blocked: ResponseActionBlocked {class: fact}
+expire: ExpireResponseAction {class: command}
+expired: ResponseActionExpired {class: fact}
+execute: ExecuteResponseAction {class: command}
+executed: ResponseActionExecuted {class: fact}
+failed: ResponseActionFailed {class: fact}
+
+request -> held: Response Worker\npolicy holds
+request -> approved: Response Worker\npolicy approves
+request -> blocked: Response Worker\npolicy blocks
+held -> decided: Analyst API\nanalyst decides
+held -> expire: Response Worker\nafter the time limit
+expire -> expired: Response Worker\nstill awaiting
+decided -> approved: Response Worker\napproved
+decided -> blocked: Response Worker\nrejected
+approved -> execute: Response Worker
+same transaction
+execute -> executed: Response Worker
+executor did it
+execute -> failed: Response Worker
+attempts used up

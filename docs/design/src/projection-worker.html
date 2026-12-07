@@ -1,0 +1,46 @@
+<!--
+title: Projection Worker
+kind: Component
+status: draft
+updated: 2026-12-07
+module: Projections
+adrs: 0001, 0007, 0008, 0022
+up: system-overview.html
+-->
+<p class="lead">The bookkeeper. It listens to what happens to incidents and keeps ready-made answers to the questions people ask about a tenant: how many incidents were opened, how the verdicts fell, how long triage took.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li>Reads the incident facts on <code>sentra.incidents</code>: <code>IncidentOpened</code> and <code>IncidentTriaged</code>. Every other message on the topic is passed over.</li>
+  <li>Keeps one row per incident in its own schema, <code>projections</code>: when it opened, its latest verdict, and when its first verdict came.</li>
+  <li>Hands the Analyst API a query that counts a tenant's rows into its numbers: incidents opened, verdicts by kind (benign, suspicious, malicious), and the average time to verdict.</li>
+  <li>Decides nothing. If it is switched off, the pipeline keeps working; only the numbers go stale.</li>
+  <li>Planned, not built: a card to a Teams webhook when an incident is escalated or an action needs approval.</li>
+</ul>
+
+<h2>How it works</h2>
+<p>Writing and reading are kept apart. The other parts store data in the shape that suits their rules. This worker builds a second copy in the shape that suits questions. Because the copy is built only from events, it can be deleted and rebuilt by reading Kafka from the start.</p>
+<p>The one idea that matters most: the worker does not keep counters. A counter cannot tell an event it has seen from a new one, so a redelivered event, or one met again in a rebuild, would count twice. Instead each incident has one row, and writing the same event to it again changes nothing: an opening time is kept once, the first verdict is the earliest one, the latest verdict is the one with the latest time. The numbers are counted from the rows when someone asks (ADR 0022).</p>
+
+<figure class="diagram" data-d2="diagrams/projection-worker.d2">
+  <figcaption>Figure 1. Incident facts in, a row per incident out; the Analyst API counts the rows when asked.</figcaption>
+</figure>
+
+<p>The module is one project, <code>Sentra.Projections</code>, used by two hosts. The Projection Worker runs its handlers. The Analyst API runs its query and the endpoint <code>GET /tenants/{tenantId}/metrics</code>, so the web app keeps talking to one API. The Analyst module itself knows nothing of it.</p>
+
+<h2>Technology behind the scenes</h2>
+<div class="table"><table>
+  <tr><th>Technology</th><th>What it is</th><th>Why it is used here</th></tr>
+  <tr><td>Read model (CQRS)</td><td>A separate set of tables shaped for reading</td><td>Numbers without touching the other modules' tables</td></tr>
+  <tr><td>Wolverine handlers</td><td>Methods called for each event type</td><td>One small handler per event that writes the incident's row</td></tr>
+  <tr><td>Kafka consumer group</td><td>This worker's own reading position, <code>sentra-projections</code> unless <code>Projections:ConsumerGroup</code> says otherwise</td><td>A new group from the oldest message rebuilds everything</td></tr>
+  <tr><td>EF Core with a tenant query filter</td><td>Every query of the table stays inside one tenant</td><td>The same net as every other module (ADR 0007)</td></tr>
+</table></div>
+
+<h2>When things go wrong</h2>
+<ul>
+  <li><b>The numbers look wrong:</b> stop the worker, drop the schemas <code>projections</code> and <code>wolverine_projections</code>, and start it with a new <code>Projections:ConsumerGroup</code>. It reads the topic from the start and ends with the same metrics, as far as Kafka still holds the events: the topic keeps the broker's retention, seven days by default (ADR 0022).</li>
+  <li><b>An event is delivered twice:</b> the inbox skips a quick redelivery; any other second copy writes the same values to the incident's row again.</li>
+  <li><b>A verdict arrives before its opening:</b> the row is created by whichever comes first; the time to verdict is known once both have arrived.</li>
+  <li><b>The database is away:</b> the message is retried, then set aside as a dead letter.</li>
+</ul>

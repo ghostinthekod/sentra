@@ -1,0 +1,23 @@
+direction: right
+classes: {
+  part: {style: {border-radius: 8}}
+}
+ing: Ingestion API {class: part; link: ./ingestion-api.html}
+pipe: Pipeline Worker {class: part; link: ./pipeline-worker.html}
+resp: Response Worker {class: part; link: ./response-worker.html}
+proj: Projection Worker {class: part; link: ./projection-worker.html}
+api: Analyst API {class: part; link: ./analyst-api.html}
+
+db: PostgreSQL database {
+  style.border-radius: 12
+  ingestion: ingestion schema {shape: cylinder}
+  incidents: incidents schema {shape: cylinder}
+  response: response schema {shape: cylinder}
+  projections: projections schema {shape: cylinder}
+  messaging: outbox + inbox tables {shape: cylinder}
+}
+ing -> db.ingestion: alerts
+pipe -> db.incidents: incidents, verdicts
+resp -> db.response: actions, audit
+proj -> db.projections: metrics
+api -> db.projections: reads

@@ -1,0 +1,46 @@
+<!--
+title: Pipeline Worker
+kind: Component
+status: draft
+updated: 2026-12-07
+module: Incidents
+adrs: 0001, 0002, 0004, 0013, 0026
+up: system-overview.html
+-->
+<p class="lead">The part that turns a stream of single alerts into incidents and decides what should happen to each one. It listens to Kafka; its only web address is for whoever operates Sentra, to see and replay the messages it set aside.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li>Reads each new alert from Kafka.</li>
+  <li>Finds the open incident for that user or device in that tenant, or opens a new one, and adds the alert to it.</li>
+  <li>Asks the <a href="triage-agent.html">triage agent</a> for a verdict on the incident.</li>
+  <li>Acts on the verdict: close the incident, escalate it to an analyst, or request a response action.</li>
+  <li>Announces every step as an event.</li>
+  <li>Sets aside a message that keeps failing, and lists and replays it for an operator at <code>/dead-letters</code>.</li>
+</ul>
+
+<h2>How it works</h2>
+<p>Alerts within a short time window about the same entity belong together: ten failed logins and one success from a new country are one story, not eleven. The incident is the aggregate that holds that story and its rules, such as "a closed incident accepts no more alerts".</p>
+<p>The grouping rule and the code behind it are described in the <a href="incidents.html">Incidents module</a> design.</p>
+
+<figure class="diagram" data-d2="diagrams/pipeline-worker.d2">
+  <figcaption>Figure 1. What happens to one alert inside the worker.</figcaption>
+</figure>
+
+<h2>Technology behind the scenes</h2>
+<div class="table"><table>
+  <tr><th>Technology</th><th>What it is</th><th>Why it is used here</th></tr>
+  <tr><td>ASP.NET Core host</td><td>A long-running process that also answers HTTP</td><td>It mostly consumes messages; its HTTP port serves an operator its own dead letters, signed in with the <code>operator</code> role (ADR 0026), and answers the cluster's health probes (<code>/health/live</code>, <code>/health/ready</code>)</td></tr><tr><td>Sentra.DeadLetters</td><td>Shared host code over Wolverine's dead-letter store</td><td>Every host lists and replays its own dead letters the same way, and never another host's</td></tr>
+  <tr><td>Wolverine handlers</td><td>Plain methods that Wolverine calls for each message type</td><td>Thin use cases: load the incident, call it, publish the events</td></tr>
+  <tr><td>Wolverine inbox</td><td>A table of message ids already handled</td><td>A redelivered alert is not added to the incident twice</td></tr>
+  <tr><td>Domain aggregate</td><td>A class that owns its data and enforces its own rules</td><td><code>Incident</code> decides what is allowed; handlers only coordinate</td></tr>
+  <tr><td>Kafka partition key</td><td>Tenant + entity</td><td>Alerts about one user are processed in order, by one worker at a time</td></tr>
+</table></div>
+
+<h2>When things go wrong</h2>
+<ul>
+  <li><b>The LLM is slow or unavailable:</b> triage falls back to the rule engine, and the verdict records that it did.</li>
+  <li><b>Low confidence:</b> the incident is escalated to a human instead of being closed.</li>
+  <li><b>The worker crashes:</b> another copy takes over its partitions and re-reads the last messages; the inbox skips what was already done.</li>
+  <li><b>A message keeps failing:</b> it is set aside as a dead letter so the alerts behind it go on; an operator lists it with its reason at <code>GET /dead-letters</code> and replays it once the cause is fixed (<code>POST /dead-letters/{id}/replay</code>). Handling an alert twice adds it once.</li>
+</ul>

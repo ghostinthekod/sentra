@@ -1,0 +1,20 @@
+direction: right
+classes: {
+  part: {style: {border-radius: 8}}
+}
+web: React web app {class: part; link: ./web-app.html}
+api: Analyst API {
+  style.border-radius: 12
+  incidents: Escalations: list, claim, close {class: part; link: ./analyst.html}
+  approvals: Approvals: list, approve, reject {class: part; link: ./approval.html}
+  metrics: Metrics per tenant {class: part}
+  dlq: Dead letters: list, replay {class: part}
+  hub: Live updates hub {class: part}
+}
+pg: PostgreSQL {shape: cylinder; link: ./postgresql.html}
+kafka: Kafka {shape: queue; link: ./kafka.html}
+web -> api: REST calls
+api.hub -> web: SignalR push
+api -> pg: read and write
+api.approvals -> kafka: ApprovalDecided
+kafka -> api.hub: events to show

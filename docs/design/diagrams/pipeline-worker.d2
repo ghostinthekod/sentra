@@ -1,0 +1,18 @@
+direction: down
+classes: {
+  step: {style: {border-radius: 8}}
+}
+alerts: sentra.alerts {shape: queue; link: ./kafka.html}
+worker: Pipeline Worker {
+  style.border-radius: 12
+  inbox: 1. Handled before? {class: step}
+  corr: 2. Add to incident {class: step; link: ./incidents.html}
+  triage: 3. Triage {class: step; link: ./triage-agent.html}
+  decide: 4. Decide outcome {class: step}
+  inbox -> corr -> triage -> decide
+}
+out: sentra.incidents {shape: queue; link: ./kafka.html}
+resp: sentra.responses {shape: queue; link: ./kafka.html}
+alerts -> worker.inbox: AlertReceived
+worker.decide -> out: auto-resolved or escalated
+worker.decide -> resp: request response action

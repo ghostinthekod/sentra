@@ -1,0 +1,15 @@
+shape: sequence_diagram
+pipeline: Pipeline Worker
+topic: sentra.responses
+worker: Response Worker
+db: PostgreSQL (schema response)
+
+pipeline -> topic: RequestResponseAction
+topic -> worker: RequestResponseAction
+worker -> db: action for this incident?
+db -> worker: none
+worker -> db: the tenant's guardrail policy
+db -> worker: policy, or none (hold everything)
+worker -> worker: ResponseAction.Request decides
+worker -> db: action with decision and reason, and the outgoing message, in one transaction
+worker -> topic: "ResponseActionApproved | Blocked | Held"

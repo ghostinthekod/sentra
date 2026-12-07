@@ -1,0 +1,42 @@
+<!--
+title: PostgreSQL
+kind: Component
+status: draft
+updated: 2026-12-04
+module: Storage
+adrs: 0003, 0007
+up: system-overview.html
+-->
+<p class="lead">The one database behind Sentra. Each part keeps its data in its own section of it and never touches another part's tables.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li>Stores alerts, incidents, verdicts, response actions, the audit log and metrics.</li>
+  <li>Holds the outbox (messages waiting to be sent) and the inbox (messages already handled).</li>
+  <li>Guarantees that a change and its outgoing message are saved together or not at all.</li>
+  <li>Tags every row with its tenant, so one tenant's data is never returned to another.</li>
+</ul>
+
+<h2>How it works</h2>
+<p>One database, one schema per module. A module reads and writes only its own schema. If the Response Worker needs to know about an incident, it learns it from an event, not by reading the incidents tables.</p>
+
+<figure class="diagram" data-d2="diagrams/postgresql.d2">
+  <figcaption>Figure 1. Which part owns which schema.</figcaption>
+</figure>
+
+<h2>Technology behind the scenes</h2>
+<div class="table"><table>
+  <tr><th>Technology</th><th>What it is</th><th>Why it is used here</th></tr>
+  <tr><td>PostgreSQL</td><td>An open-source relational database</td><td>Transactions make the outbox simple; runs the same locally and in Azure</td></tr>
+  <tr><td>EF Core</td><td>.NET's object-relational mapper, with LINQ queries</td><td>Maps aggregates to tables; one <code>DbContext</code> per module</td></tr>
+  <tr><td>EF Core migrations</td><td>Versioned schema changes generated from the model</td><td>Each module evolves its own schema</td></tr>
+  <tr><td>Global query filter</td><td>A condition EF Core adds to every query</td><td>Every query is limited to the current tenant automatically</td></tr>
+  <tr><td>Testcontainers</td><td>Throwaway real databases for tests</td><td>Integration tests run against real PostgreSQL</td></tr>
+</table></div>
+
+<h2>When things go wrong</h2>
+<ul>
+  <li><b>Database unavailable:</b> the APIs reject requests and the workers stop consuming; Kafka keeps the events until they return.</li>
+  <li><b>A query forgets the tenant:</b> the global filter adds it; integration tests check that tenant A never sees tenant B's rows.</li>
+  <li><b>Two changes to the same aggregate at once:</b> a version column makes the second one fail and retry.</li>
+</ul>

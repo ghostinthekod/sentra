@@ -1,0 +1,21 @@
+direction: down
+classes: {
+  state: {style: {border-radius: 20}}
+  end: {style: {border-radius: 20; bold: true}}
+}
+requested: Requested {class: state}
+waiting: Awaiting approval {class: state; link: ./approval.html}
+approved: Approved {class: state; link: ./execution.html}
+blocked: Blocked {class: end}
+expired: Expired {class: end}
+executed: Executed {class: end}
+failed: Failed {class: end}
+
+requested -> approved: policy allows
+requested -> blocked: policy forbids
+requested -> waiting: policy asks a human
+waiting -> approved: analyst approves
+waiting -> blocked: analyst rejects
+waiting -> expired: timeout
+approved -> executed: action ran
+approved -> failed: retries used up

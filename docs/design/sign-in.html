@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-in and tenant access</title>
+<style>
+  /* Layout: a sticky rail (contents + document facts) beside one reading column; diagrams take the full column width. */
+  :root {
+    --paper: #f5f6f8; --surface: #ffffff; --ink: #131722; --muted: #5a6474;
+    --rule: #e1e5eb; --rule-strong: #c5ccd6; --tint: #eaeef5; --dot: #d3d9e2;
+    --accent: #2f5bea; --accent-soft: #e4ebff;
+    --ok: #1f8a4c; --warn: #b7791f; --off: #6b7280;
+    --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+      --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+      --accent: #8aa6ff; --accent-soft: #1c2742;
+      --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+    --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+    --accent: #8aa6ff; --accent-soft: #1c2742;
+    --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 var(--font-body); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  .page { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 64px; max-width: 1260px; margin: 0 auto; padding: 0 32px; }
+
+  /* Rail */
+  .rail { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 44px 0 32px; display: flex; flex-direction: column; gap: 32px; }
+  .brand { font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+  .brand b { color: var(--accent); font-weight: 600; }
+  .up { font-size: 14px; text-decoration: none; }
+  .up:hover { text-decoration: underline; }
+  .toc { display: flex; flex-direction: column; }
+  .toc a { padding: 7px 0 7px 16px; border-left: 2px solid var(--rule); color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .toc a:hover { color: var(--ink); }
+  .toc a.active { color: var(--ink); border-left-color: var(--accent); font-weight: 600; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; font-size: 13.5px; align-items: baseline; }
+  .facts dt { font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .facts dd { margin: 0; }
+  .status { display: inline-block; padding: 2px 10px; border-radius: 999px; font: 600 11.5px var(--font-mono); letter-spacing: 0.04em;
+            color: var(--warn); border: 1px solid currentColor; }
+  .status[data-status="accepted"] { color: var(--ok); }
+  .status[data-status="superseded"] { color: var(--off); }
+
+  /* Reading column */
+  main { min-width: 0; padding: 60px 0 140px; counter-reset: section; }
+  .eyebrow { margin: 0; font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+  h1 { margin: 12px 0 22px; font: 650 clamp(2.1rem, 4.2vw, 3rem)/1.08 var(--font-display); letter-spacing: -0.025em; text-wrap: balance; }
+  .lead { margin: 0; max-width: 60ch; font-size: 1.22rem; line-height: 1.55; color: var(--ink); }
+  h2 { counter-increment: section; display: flex; align-items: baseline; gap: 16px; margin: 80px 0 18px; padding-top: 28px; border-top: 1px solid var(--rule);
+       font: 650 1.5rem/1.25 var(--font-display); letter-spacing: -0.012em; text-wrap: balance; scroll-margin-top: 12px; }
+  h2::before { content: counter(section, decimal-leading-zero); font: 500 13px var(--font-mono); letter-spacing: 0.06em; color: var(--accent); }
+  h3 { margin: 30px 0 8px; font: 600 1.02rem/1.4 var(--font-body); }
+  p, ul, ol { max-width: 68ch; }
+  p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 5px 0; }
+  li::marker { color: var(--accent); }
+  code { font: 0.87em var(--font-mono); background: var(--tint); padding: 2px 6px; border-radius: 5px; }
+  .note { max-width: 68ch; margin: 18px 0; padding: 14px 18px; border-radius: 12px; background: var(--accent-soft); font-size: 15px; }
+
+  .table { margin: 18px 0; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+  th { padding: 11px 16px; text-align: left; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+       background: var(--tint); border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 13px 16px; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { font-weight: 600; }
+
+  /* Cards linking to component pages */
+  .parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 18px 0; }
+  .parts a { display: block; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+  .parts a:hover { border-color: var(--accent); }
+  .parts b { display: block; margin-bottom: 4px; }
+  .parts span { font-size: 14px; color: var(--muted); line-height: 1.45; display: block; }
+
+  /* Diagram viewer */
+  figure.diagram { margin: 26px 0 10px; }
+  .diagram-view { position: relative; height: var(--frame-height, clamp(380px, 62vh, 640px)); border: 1px solid var(--rule); border-radius: 14px;
+                  background-color: var(--surface); background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 22px 22px;
+                  overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+  .diagram-view.dragging { cursor: grabbing; }
+  .diagram-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .diagram-stage svg { display: block; max-width: none !important; }
+  .diagram-stage a { cursor: pointer; }
+  .diagram-tools { position: absolute; right: 14px; bottom: 14px; z-index: 2; display: flex; gap: 2px; padding: 4px;
+                   background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 11px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); }
+  .diagram-tools button { min-width: 34px; height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink);
+                          font: 500 13px var(--font-body); cursor: pointer; }
+  .diagram-tools button:hover { background: var(--tint); }
+  .diagram-hint { position: absolute; left: 16px; bottom: 18px; font: 11px var(--font-mono); color: var(--muted); pointer-events: none; }
+  figure.diagram figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram.is-full::before { content: ""; position: fixed; inset: 0; z-index: 40; background: rgb(8 10 14 / 0.55); }
+  figure.diagram.is-full .diagram-view { position: fixed; inset: 20px; height: auto; z-index: 41; box-shadow: 0 30px 80px rgb(0 0 0 / 0.4); }
+  .diagram-error { padding: 18px 20px; border: 1px dashed var(--rule-strong); border-radius: 12px; color: var(--warn); font: 13px/1.5 var(--font-mono); white-space: pre-wrap; }
+
+  @media (max-width: 920px) {
+    .page { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 20px; }
+    .rail { position: static; height: auto; overflow: visible; padding: 28px 0 0; gap: 20px; }
+    .toc { display: none; }
+    main { padding-top: 36px; }
+    .diagram-hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<aside class="rail">
+  <a class="brand" href="system-overview.html"><b>Sentra</b> / design</a>
+  <a class="up" href="system-overview.html">&larr; Back to system overview</a>
+  <nav class="toc" aria-label="Contents"></nav>
+  <dl class="facts">
+    <dt>Status</dt><dd><span class="status" data-status="draft">Draft</span></dd>
+    <dt>Updated</dt><dd>2026-12-07</dd>
+    <dt>Module</dt><dd>Ingestion, Analyst, Projections</dd>
+    <dt>ADRs</dt><dd><a href="../adr/0007-isolate-tenants-in-a-shared-database.md">0007</a>, <a href="../adr/0013-a-host-lists-and-replays-its-own-dead-letters.md">0013</a>, <a href="../adr/0024-grant-tenants-through-entra-app-roles.md">0024</a></dd>
+  </dl>
+</aside>
+
+<main>
+<p class="eyebrow">Design document</p>
+<h1>Sign-in and tenant access</h1>
+<p class="lead">Analysts sign in to the web app with a Microsoft identity, and every call to a Sentra API carries an Entra ID access token. The APIs check the token and answer only for the tenants its app roles name: one role per tenant, <code>tenant:&lt;tenant id&gt;</code>, and <code>operator</code> for what belongs to no tenant. The trade-off: one policy covers analysts and applications alike, at the price of a new app role for each new tenant (ADR 0024).</p>
+
+<h2>Context</h2>
+<p>Until ticket 28 the APIs answered anyone. Tenants were kept apart in the database (ADR 0007), but nothing checked who asked for a tenant's data, or who posted alerts for it. A Sentra tenant is a customer organisation, not the Entra directory the analyst signs in with: one directory, the operator's, holds analysts who work for many tenants.</p>
+
+<h2>Goals and non-goals</h2>
+<ul>
+  <li><b>Goal:</b> a request without a valid token is refused with 401; a request for a tenant the token does not name is refused with 403. Checked by the Analyst and Ingestion API tests.</li>
+  <li><b>Goal:</b> the Ingestion API takes an alert only from a caller whose roles name the tenant in the route, whether an analyst in the web app or an application such as the simulator with an app-only token.</li>
+  <li><b>Goal:</b> a browser watches a tenant's live changes only if its token names the tenant.</li>
+  <li><b>Goal:</b> local runs and the tests need no Entra directory; a deployment that forgets the settings is closed, not open.</li>
+  <li><b>Non-goal:</b> taking the analyst's name for claims, closes and approval decisions from the token. The request body still names the analyst.</li>
+  <li><b>Non-goal:</b> showing only the tenants the analyst may see in the web app's tenant picker; the APIs refuse the others.</li>
+  <li><b>Non-goal:</b> creating the app registrations. That is done once by hand in the directory, as below.</li>
+</ul>
+
+<h2>Structure</h2>
+<p>All of it sits in <code>Sentra.ServiceDefaults</code>, which every host already uses, so the rule is the same in both APIs:</p>
+<div class="table"><table>
+  <tr><th>Part</th><th>Job</th></tr>
+  <tr><td><code>AddSentraSignIn</code></td><td>Checks the bearer token against <code>Authentication:Authority</code> and <code>Authentication:Audience</code>, and adds the three policies. With <code>Authentication:Enabled=false</code> every policy lets everyone in.</td></tr>
+  <tr><td><code>SentraPolicies.Tenant</code></td><td>The caller's roles include <code>tenant:</code> and the tenant in the route, or the tenant a hub passes in.</td></tr>
+  <tr><td><code>SentraPolicies.Operator</code></td><td>The caller has the <code>operator</code> role: the dead-letter endpoints.</td></tr>
+  <tr><td><code>SentraPolicies.SignedIn</code></td><td>Any valid token: connecting to a hub.</td></tr>
+</table></div>
+<p>Each API's <code>Program.cs</code> maps its tenant routes inside one route group that asks for the tenant policy, so an endpoint does not have to remember it. A test in each API checks that every route with a <code>{tenantId}</code> asks for it.</p>
+<p>The AppHost reads its own <code>SignIn</code> settings (<code>Authority</code>, <code>Audience</code>, <code>WebClientId</code>, <code>Scope</code>). With an authority it passes them to the APIs and, as <code>VITE_ENTRA_*</code>, to the web app; without one it sets <code>Authentication__Enabled=false</code> on the APIs, and the web app runs without sign-in.</p>
+
+<h2>Behaviour</h2>
+<figure class="diagram" data-d2="diagrams/sign-in.d2">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-d2-version="v0.9.0" preserveAspectRatio="xMinYMin meet" viewBox="0 0 1004 1170"><svg class="d2-2974864830 d2-svg" width="1004" height="1170" viewBox="-19 0 1004 1170"><style type="text/css"><![CDATA[
+.d2-2974864830 .text {
+	font-family: "d2-2974864830-font-regular";
+}
+@font-face {
+	font-family: d2-2974864830-font-regular;
+	src: url("data:application/font-woff;base64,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");
+}
+.appendix-icon {
+	filter: drop-shadow(0px 0px 32px rgba(31, 36, 58, 0.1));
+}
+.d2-2974864830 .text-italic {
+	font-family: "d2-2974864830-font-italic";
+}
+@font-face {
+	font-family: d2-2974864830-font-italic;
+	src: url("data:application/font-woff;base64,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");
+}]]></style><style type="text/css"><![CDATA[.shape {
+  shape-rendering: geometricPrecision;
+  stroke-linejoin: round;
+}
+.connection {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.blend {
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+}
+
+		.d2-2974864830 .fill-N1{fill:#0A0F25;}
+		.d2-2974864830 .fill-N2{fill:#676C7E;}
+		.d2-2974864830 .fill-N7{fill:#FFFFFF;}
+		.d2-2974864830 .fill-B1{fill:#0D32B2;}
+		.d2-2974864830 .fill-B5{fill:#EDF0FD;}
+		.d2-2974864830 .stroke-B1{stroke:#0D32B2;}
+		.d2-2974864830 .stroke-B2{stroke:#0D32B2;}.appendix text.text{fill:#0A0F25}.md{--color-fg-default:#0A0F25;--color-fg-muted:#676C7E;--color-fg-subtle:#9499AB;--color-canvas-default:#FFFFFF;--color-canvas-subtle:#EEF1F8;--color-border-default:#0D32B2;--color-border-muted:#0D32B2;--color-neutral-muted:#EEF1F8;--color-accent-fg:#0D32B2;--color-accent-emphasis:#0D32B2;--color-attention-subtle:#676C7E;--color-danger-fg:red;}.light-code{display: block}.dark-code{display: none}@media screen and (prefers-color-scheme:dark){
+		.d2-2974864830 .fill-N1{fill:#CDD6F4;}
+		.d2-2974864830 .fill-N2{fill:#BAC2DE;}
+		.d2-2974864830 .fill-N7{fill:#1E1E2E;}
+		.d2-2974864830 .fill-B1{fill:#CBA6f7;}
+		.d2-2974864830 .fill-B5{fill:#45475A;}
+		.d2-2974864830 .stroke-B1{stroke:#CBA6f7;}
+		.d2-2974864830 .stroke-B2{stroke:#CBA6f7;}.appendix text.text{fill:#CDD6F4}.md{--color-fg-default:#CDD6F4;--color-fg-muted:#BAC2DE;--color-fg-subtle:#A6ADC8;--color-canvas-default:#1E1E2E;--color-canvas-subtle:#313244;--color-border-default:#CBA6f7;--color-border-muted:#CBA6f7;--color-neutral-muted:#313244;--color-accent-fg:#CBA6f7;--color-accent-emphasis:#CBA6f7;--color-attention-subtle:#BAC2DE;--color-danger-fg:red;}.light-code{display: none}.dark-code{display: block}}]]></style><g class="YW5hbHlzdA=="><g class="shape" ><path d="M 112 132 H 12 V 131 C 12 114 23 98 40 91 C 31 84 25 75 25 64 C 25 46 42 31 62 31 C 82 31 99 46 99 64 C 99 75 93 84 84 91 C 101 98 112 114 112 131 V 132 H 112 Z" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="62" y="153" class="text fill-N1" style="text-anchor:middle;font-size:16px">Analyst</text></g><a href="./web-app.html" xlink:href="./web-app.html"><g class="d2Vi"><g class="shape" ><rect x="152" y="87" width="143" height="66" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="223.5" y="125.5" class="text fill-N1" style="text-anchor:middle;font-size:16px">React web app</text></g></a><g class="ZW50cmE="><g class="shape" ><rect x="459" y="87" width="100" height="66" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="509" y="125.5" class="text fill-N1" style="text-anchor:middle;font-size:16px">Entra ID</text></g><a href="./analyst-api.html" xlink:href="./analyst-api.html"><g class="YXBp"><g class="shape" ><rect x="668" y="87" width="119" height="66" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="727.5" y="125.5" class="text fill-N1" style="text-anchor:middle;font-size:16px">Analyst API</text></g></a><g class="KGFuYWx5c3QgLS0gKVswXQ=="><path d="M 62 160.537994 L 62 1137.537964" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:12.000000,11.838767;" mask="url(#d2-2974864830)" /></g><g class="KHdlYiAtLSApWzBd"><path d="M 223.5 155.537994 L 223.5 1137.537964" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:12.000000,11.838767;" mask="url(#d2-2974864830)" /></g><g class="KGVudHJhIC0tIClbMF0="><path d="M 509 155.537994 L 509 1137.537964" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:12.000000,11.838767;" mask="url(#d2-2974864830)" /></g><g class="KGFwaSAtLSApWzBd"><path d="M 727.5 155.537994 L 727.5 1137.537964" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:12.000000,11.838767;" mask="url(#d2-2974864830)" /></g><g class="KGFuYWx5c3QgLSZndDsgd2ViKVswXQ=="><marker id="mk-d2-2974864830-3488378134" markerWidth="10" markerHeight="12" refX="7" refY="6" viewBox="0 0 10 12" orient="auto" markerUnits="userSpaceOnUse"> <polygon points="0,0 10,6 0,12" class="connection fill-B1" stroke-width="2" /> </marker><path d="M 64 233.537994 L 219.5 233.537994" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2974864830-3488378134)" mask="url(#d2-2974864830)" /><text x="142.5" y="239" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">opens the app</text></g><g class="KHdlYiAtJmd0OyBlbnRyYSlbMF0="><path d="M 225.5 323.537994 L 505 323.537994" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2974864830-3488378134)" mask="url(#d2-2974864830)" /><text x="366.5" y="329" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">sign in (MSAL redirect)</text></g><g class="KGVudHJhIC0mZ3Q7IHdlYilbMF0="><path d="M 507 413.537994 L 227.5 413.537994" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2974864830-3488378134)" mask="url(#d2-2974864830)" /><text x="366.5" y="419" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">access token, roles tenant:contoso</text></g><g class="KHdlYiAtJmd0OyBhcGkpWzBd"><path d="M 225.5 503.537994 L 723.5 503.537994" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2974864830-3488378134)" mask="url(#d2-2974864830)" /><text x="475.5" y="509" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">GET /tenants/contoso/incidents + token</text></g><g class="KGFwaSAtJmd0OyBhcGkpWzBd"><path d="M 729.5 583.538025 L 836 583.538025 S 846 583.538025 846 593.538025 L 846 618.538025 S 846 628.538025 836 628.538025 L 731.5 628.538025" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2974864830-3488378134)" mask="url(#d2-2974864830)" /><text x="846.5" y="612" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">token valid? roles name contoso?</text></g><g class="KGFwaSAtJmd0OyB3ZWIpWzBd"><path d="M 725.5 708.538025 L 227.5 708.538025" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2974864830-3488378134)" mask="url(#d2-2974864830)" /><text x="476" y="714" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">200 incidents</text></g><g class="KHdlYiAtJmd0OyBhcGkpWzFd"><path d="M 225.5 798.538025 L 723.5 798.538025" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2974864830-3488378134)" mask="url(#d2-2974864830)" /><text x="476" y="804" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">GET /tenants/fabrikam/incidents + token</text></g><g class="KGFwaSAtJmd0OyB3ZWIpWzFd"><path d="M 725.5 888.538025 L 227.5 888.538025" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2974864830-3488378134)" mask="url(#d2-2974864830)" /><text x="476" y="894" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">403</text></g><g class="KHdlYiAtJmd0OyBhcGkpWzJd"><path d="M 225.5 978.538025 L 723.5 978.538025" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2974864830-3488378134)" mask="url(#d2-2974864830)" /><text x="475.5" y="984" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">hub WatchTenant(contoso), token in the address</text></g><g class="KGFwaSAtJmd0OyB3ZWIpWzJd"><path d="M 725.5 1068.537964 L 227.5 1068.537964" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2974864830-3488378134)" mask="url(#d2-2974864830)" /><text x="476" y="1074" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">changes of contoso</text></g><g transform="translate(279 71)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-2974864830-O5SWE)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-2974864830-O5SWE">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><g transform="translate(771 71)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-2974864830-MFYGS)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-2974864830-MFYGS">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><mask id="d2-2974864830" maskUnits="userSpaceOnUse" x="-19" y="0" width="1004" height="1170">
+<rect x="-19" y="0" width="1004" height="1170" fill="white"></rect>
+<rect x="94" y="223" width="97" height="21" fill="black"></rect>
+<rect x="292" y="313" width="149" height="21" fill="black"></rect>
+<rect x="252" y="403" width="229" height="21" fill="black"></rect>
+<rect x="345" y="493" width="261" height="21" fill="black"></rect>
+<rect x="736" y="596" width="221" height="21" fill="black"></rect>
+<rect x="430" y="698" width="92" height="21" fill="black"></rect>
+<rect x="341" y="788" width="270" height="21" fill="black"></rect>
+<rect x="462" y="878" width="28" height="21" fill="black"></rect>
+<rect x="315" y="968" width="321" height="21" fill="black"></rect>
+<rect x="411" y="1058" width="130" height="21" fill="black"></rect>
+</mask></svg></svg>
+<figcaption>Figure 1. The web app signs in once, then sends the token with every call; the API checks the tenant on each one.</figcaption>
+</figure>
+<ul>
+  <li><b>Not signed in yet:</b> the web app sends the analyst to Microsoft's sign-in page (MSAL redirect) before showing anything.</li>
+  <li><b>Token expired:</b> MSAL renews it silently; when it cannot, the analyst is sent to sign in again.</li>
+  <li><b>Hubs:</b> a WebSocket cannot carry a header, so the token goes in the <code>access_token</code> query string, which the API reads only on <code>/hubs</code>. <code>WatchTenant</code> asks the tenant policy and refuses with a hub error.</li>
+  <li><b>No retry, no messages:</b> sign-in happens at the HTTP edge. Messages between modules carry their tenant as before and are not signed.</li>
+</ul>
+
+<h2>Domain model</h2>
+<p>No aggregate changes: access is decided before a request reaches a use case.</p>
+
+<h2>Messages</h2>
+<p>No new messages.</p>
+
+<h2>Setting up a directory</h2>
+<ol>
+  <li>Register the Sentra API; expose a scope (such as <code>access</code>) and add app roles <code>operator</code> and <code>tenant:&lt;id&gt;</code> for each tenant, allowed for users and applications.</li>
+  <li>Register the web app as a single-page application with the web app's address as redirect URI, and give it the API's scope.</li>
+  <li>Assign analysts their tenants' roles, and the simulator's application the roles of the tenants it posts for.</li>
+  <li>Set the AppHost's <code>SignIn:Authority</code> (<code>https://login.microsoftonline.com/&lt;directory id&gt;/v2.0</code>), <code>SignIn:Audience</code> (the API's client id), <code>SignIn:WebClientId</code> and <code>SignIn:Scope</code>, for example as user secrets.</li>
+  <li>Give the simulator a token with <code>--token</code>.</li>
+</ol>
+
+<h2>Alternatives considered</h2>
+<p>A custom claim with tenant ids, security groups per tenant, a table of Sentra's own, and sign-in off unless configured: weighed in ADR 0024.</p>
+
+<h2>Risks and open questions</h2>
+<ul>
+  <li><b>Assumption:</b> Entra v2 access tokens for the API carry assigned app roles in <code>roles</code> for users and for applications. Documented by Microsoft; not yet tried against a real directory in this project.</li>
+  <li><b>Assumption:</b> the audience of a v2 token is the API's client id. If the registration is set to issue v1 tokens, the audience is the App ID URI instead.</li>
+  <li>Many tenants mean many app roles; a product with many would move to a custom claims provider.</li>
+</ul>
+</main>
+</div>
+
+<script type="module">
+  // Contents: one link per section heading, with the section in view highlighted.
+  const toc = document.querySelector('.toc');
+  const links = new Map();
+  for (const h of document.querySelectorAll('main h2')) {
+    h.id ||= h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.textContent = h.textContent;
+    toc.append(a);
+    links.set(h, a);
+  }
+  const spy = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      for (const a of links.values()) a.classList.remove('active');
+      links.get(e.target).classList.add('active');
+    }
+  }, { rootMargin: '0px 0px -75% 0px' });
+  for (const h of links.keys()) spy.observe(h);
+
+  for (const figure of document.querySelectorAll('figure.diagram')) {
+    const svg = figure.querySelector('svg');
+    if (svg) mountViewer(figure, svg);
+  }
+
+  // Wraps an SVG in a viewer: pan (drag, arrow keys), zoom (wheel, pinch, buttons, + and -), fit (0, double-click), expand (f, Esc).
+  // A click without dragging goes through to the diagram, so linked shapes open their page.
+  function mountViewer(figure, svg) {
+    const box = svg.viewBox && svg.viewBox.baseVal;
+    const w = box && box.width ? box.width : svg.getBoundingClientRect().width;
+    const h = box && box.height ? box.height : svg.getBoundingClientRect().height;
+    svg.removeAttribute('style');
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+
+    const view = document.createElement('div');
+    view.className = 'diagram-view';
+    view.tabIndex = 0;
+    view.setAttribute('role', 'group');
+    view.setAttribute('aria-label', 'Diagram. Drag to pan, scroll to zoom, plus and minus to zoom, zero to fit, F to expand.');
+    const stage = document.createElement('div');
+    stage.className = 'diagram-stage';
+    svg.replaceWith(view);
+    stage.append(svg);
+
+    const tools = document.createElement('div');
+    tools.className = 'diagram-tools';
+    const button = (label, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.title = title; b.setAttribute('aria-label', title);
+      b.addEventListener('click', fn);
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('dblclick', e => e.stopPropagation());
+      tools.append(b);
+      return b;
+    };
+    const hint = document.createElement('div');
+    hint.className = 'diagram-hint';
+    hint.textContent = svg.querySelector('a') ? 'click a part to open it · drag to pan · scroll to zoom' : 'drag to pan · scroll to zoom';
+    view.append(stage, tools, hint);
+    // The frame takes the diagram's shape, so a tall diagram is not shrunk into a short box.
+    const ideal = h * Math.min(1, (view.clientWidth - 48) / w) + 110;
+    view.style.setProperty('--frame-height', Math.round(Math.min(Math.max(ideal, 340), 860)) + 'px');
+
+    const MIN = 0.1, MAX = 8;
+    let scale = 1, x = 0, y = 0;
+    const apply = () => { stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
+    const zoomAt = (cx, cy, factor) => {
+      const next = Math.min(MAX, Math.max(MIN, scale * factor));
+      x = cx - (cx - x) * (next / scale);
+      y = cy - (cy - y) * (next / scale);
+      scale = next;
+      apply();
+    };
+    const centre = () => [view.clientWidth / 2, view.clientHeight / 2];
+    const fit = () => {
+      scale = Math.min(view.clientWidth / w, view.clientHeight / h, 1.5) * 0.92;
+      x = (view.clientWidth - w * scale) / 2;
+      y = (view.clientHeight - h * scale) / 2;
+      apply();
+    };
+    const setFull = on => {
+      figure.classList.toggle('is-full', on);
+      full.textContent = on ? 'Close' : 'Expand';
+      document.documentElement.style.overflow = on ? 'hidden' : '';
+      if (on) view.focus();
+    };
+
+    button('−', 'Zoom out', () => zoomAt(...centre(), 0.8));
+    button('+', 'Zoom in', () => zoomAt(...centre(), 1.25));
+    button('Fit', 'Fit to view', fit);
+    const full = button('Expand', 'Expand to full window', () => setFull(!figure.classList.contains('is-full')));
+
+    view.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = view.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
+
+    const pointers = new Map();
+    let pinch = 0, start = [0, 0], moved = false;
+    view.addEventListener('pointerdown', e => {
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      start = [e.clientX, e.clientY];
+      moved = false;
+    });
+    view.addEventListener('pointermove', e => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      if (!moved && pointers.size === 1 && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) return;
+      if (!moved) { moved = true; view.setPointerCapture(e.pointerId); view.classList.add('dragging'); }
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pointers.size === 1) {
+        x += e.clientX - prev[0]; y += e.clientY - prev[1]; apply();
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const r = view.getBoundingClientRect();
+        if (pinch) zoomAt((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top, dist / pinch);
+        pinch = dist;
+      }
+    });
+    const release = e => {
+      pointers.delete(e.pointerId);
+      pinch = 0;
+      if (!pointers.size) view.classList.remove('dragging');
+    };
+    view.addEventListener('pointerup', release);
+    view.addEventListener('pointercancel', release);
+    view.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
+    view.addEventListener('dblclick', e => { if (!e.target.closest('a')) fit(); });
+
+    view.addEventListener('keydown', e => {
+      const step = 60;
+      const keys = {
+        '+': () => zoomAt(...centre(), 1.25), '=': () => zoomAt(...centre(), 1.25),
+        '-': () => zoomAt(...centre(), 0.8), '0': fit,
+        f: () => setFull(!figure.classList.contains('is-full')),
+        Escape: () => setFull(false),
+        ArrowLeft: () => { x += step; apply(); }, ArrowRight: () => { x -= step; apply(); },
+        ArrowUp: () => { y += step; apply(); }, ArrowDown: () => { y -= step; apply(); },
+      };
+      if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+    });
+
+    new ResizeObserver(fit).observe(view);
+    fit();
+  }
+</script>
+</body>
+</html>

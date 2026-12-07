@@ -1,0 +1,32 @@
+direction: down
+classes: {
+  external: {style: {stroke-dash: 4; border-radius: 8}}
+  part: {style: {border-radius: 8}}
+}
+caller: Caller {shape: person}
+cluster: Docker Desktop Kubernetes {
+  style.border-radius: 12
+  direction: down
+  ingress: NGINX ingress controller (prerequisite) {class: external}
+  keda: KEDA (prerequisite) {class: external}
+  sentra: namespace sentra {
+    style.border-radius: 12
+    grid-columns: 3
+    grid-gap: 40
+    ingestion: Ingestion API {class: part; link: ./ingestion-api.html}
+    analyst: Analyst API {class: part; link: ./analyst-api.html}
+    pipeline: Pipeline Worker {class: part; link: ./pipeline-worker.html}
+    response: Response Worker {class: part; link: ./response-worker.html}
+    projections: Projection Worker {class: part; link: ./projection-worker.html}
+    settings: ConfigMap sentra-settings {shape: page}
+    connections: Secret sentra-connections {shape: page}
+    kafka: sentra-kafka {shape: queue; link: ./kafka.html}
+    postgres: sentra-postgres {shape: cylinder; link: ./postgresql.html}
+  }
+  ingress -> sentra.ingestion: ingestion.sentra.localhost
+  ingress -> sentra.analyst: analyst.sentra.localhost
+  keda -> sentra.kafka: reads consumer group lag
+  keda -> sentra.pipeline: scales 1 to 12
+  keda -> sentra.response: scales 1 to 12
+}
+caller -> cluster.ingress: HTTP

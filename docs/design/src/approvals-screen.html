@@ -1,0 +1,86 @@
+<!--
+title: Approvals screen with countdown
+kind: Design document
+status: accepted
+updated: 2026-12-07
+module: Response, Analyst, Web
+adrs: 0001, 0002, 0014, 0015, 0018
+up: web-app.html
+-->
+<p class="lead">An analyst sees the tenant's response actions held for approval, each with the time left before its approval time limit passes, and approves or rejects one from the browser. The Response Worker already knows each action's deadline and now says it on <code>ResponseActionHeld</code>. The Analyst API pushes every change to a held action over a second SignalR hub, as it does for incidents. The trade-off: the countdown runs on the browser's clock, so a browser whose clock is off disables the buttons a little early or late. The Response Worker's expiry stays the one that counts.</p>
+
+<h2>Context</h2>
+<ul>
+  <li>The Analyst API lists a tenant's actions awaiting approval and takes approvals and rejections (<a href="./approval.html">approval design</a>). It does not know when an action expires: <code>ResponseActionHeld</code> carries no deadline.</li>
+  <li>The Response Worker sets the deadline when it holds an action (requested time plus the guardrail policy's approval time limit) and expires the action then (ADR 0015).</li>
+  <li>The web app already keeps the incident list live over SignalR (<a href="./incident-list.html">incident list</a>): load the list, then apply what the hub pushes, and load again after a dropped connection.</li>
+  <li>Analysts sign in (<a href="./sign-in.html">sign-in</a>), but a decision still names its analyst in the request body.</li>
+</ul>
+
+<h2>Goals and non-goals</h2>
+<ul>
+  <li>The screen lists the tenant's held actions with a countdown to their approval deadline.</li>
+  <li>Approve and reject send the decision; the row then shows the decision, pushed by the API, without a reload.</li>
+  <li>At zero the buttons are disabled and the row shows the action as expired, before the Response Worker's expiry arrives.</li>
+  <li>An action that expires or is decided elsewhere changes its row live.</li>
+</ul>
+<p>Not in this step:</p>
+<ul>
+  <li>The signed-in analyst's own name on a decision: the web app sends a fixed name.</li>
+  <li>A history of decided actions: a decided or expired row stays until the list is loaded again, which lists only actions still awaiting approval.</li>
+</ul>
+
+<h2>Structure</h2>
+<figure class="diagram" data-d2="diagrams/approvals-screen-structure.d2">
+  <figcaption>Figure 1. What the screen reads, what it sends, and what the Analyst API pushes.</figcaption>
+</figure>
+<div class="table"><table>
+  <tr><th>Project</th><th>New in it</th></tr>
+  <tr><td>Sentra.Contracts</td><td><code>ApprovalDeadline</code> on <code>ResponseActionHeld</code>, optional, so an older message still reads</td></tr>
+  <tr><td>Sentra.Response.Domain and Application</td><td>the held event and its message carry the action's deadline</td></tr>
+  <tr><td>Sentra.Analyst.Domain</td><td>on <code>HeldResponseAction</code>: <code>ApprovalDeadline</code> and <code>Status</code> (awaiting approval, approved, rejected, expired)</td></tr>
+  <tr><td>Sentra.Analyst.Application</td><td><code>ListedHeldAction</code> (the former <code>ActionAwaitingApproval</code>, with deadline, status and who decided); the port <code>IHeldActionListeners</code>; <code>HeldActionAnnouncer</code>, called after a held action is stored, decided or expired</td></tr>
+  <tr><td>Sentra.Analyst.Infrastructure</td><td>the column <code>approval_deadline</code></td></tr>
+  <tr><td>Sentra.Analyst.Host</td><td><code>ApprovalsHub</code> at <code>/hubs/approvals</code>, sharing <code>WatchTenant</code> with the incidents hub through a base class; the list answer gains deadline, status and who decided; the status is an enum in the API description (<code>HeldActionStatusResponse</code>), so the web app's generated type names its four values</td></tr>
+  <tr><td>Sentra.Web</td><td>the Approvals screen at <code>#/approvals</code>, its feed over the second hub, a countdown from one clock per screen, and per row whether a decision is ready, being sent, sent, refused or unanswered. The hub message names live in <code>hubMessages.json</code>, which a test in Sentra.Tests.Analyst compares with what the hubs send</td></tr>
+</table></div>
+
+<h2>Behaviour</h2>
+<figure class="diagram" data-d2="diagrams/approvals-screen-flow.d2">
+  <figcaption>Figure 2. A held action is listed and approved.</figcaption>
+</figure>
+<ul>
+  <li><b>Countdown.</b> Time left is the deadline minus the browser's now, shown in minutes and seconds and ticking once a second. At zero the row shows expired and its buttons are disabled. An action from an older message without a deadline shows no countdown and can be decided.</li>
+  <li><b>A button pressed twice.</b> The row's buttons are disabled from the first press until the answer, so one decision is sent. After an accepted decision they stay disabled until the pushed change replaces them.</li>
+  <li><b>A decision that is refused.</b> The API answers 409 when the action is already decided or expired. The screen says so on the row; the pushed change brings the row to its true state.</li>
+  <li><b>A decision that goes unanswered.</b> When the Analyst API cannot be reached or fails with a server error, nothing is known about the action. The row says the API could not be reached, and the buttons stay pressable so the analyst can try again.</li>
+  <li><b>The push fails.</b> As for incidents, the store is the truth and the telling a courtesy: a failure is logged and does not fail the message or the request.</li>
+  <li><b>Dropped connection.</b> The screen loads the list again each time the feed joins, so changes missed while away come back. A row that was decided or expired meanwhile drops out of the reloaded list.</li>
+  <li><b>Duplicates.</b> A held, decided or expired fact that changes nothing is not stored and not pushed.</li>
+  <li><b>Clock skew.</b> A browser clock ahead of the server disables the buttons early; one behind leaves them on until the Response Worker's expiry arrives, after which a decision is refused.</li>
+</ul>
+
+<h2>Domain model</h2>
+<p><b>HeldResponseAction</b> (Analyst module) gains <code>ApprovalDeadline</code>, as the Response module announced it, and <code>Status</code>: expired when the Response module expired it, whatever was decided here (its word stands, as before); otherwise approved or rejected once decided; otherwise awaiting approval. No new invariants and no new events.</p>
+
+<h2>Messages</h2>
+<div class="table"><table>
+  <tr><th>Message</th><th>Topic</th><th>Key</th><th>Publisher</th><th>Consumers</th></tr>
+  <tr><td>ResponseActionHeld (approval deadline added)</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Response Worker</td><td>Analyst API, <code>ResponseActionHeldHandler</code></td></tr>
+  <tr><td>ResponseActionExpired</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Response Worker</td><td>Analyst API, <code>ResponseActionExpiredHandler</code></td></tr>
+  <tr><td>ResponseActionHeld, ApprovalDecided, ResponseActionExpired (SignalR, not Kafka), each with the action as listed</td><td>/hubs/approvals</td><td>tenant group</td><td>Analyst API</td><td>Web app</td></tr>
+</table></div>
+
+<h2>Alternatives considered</h2>
+<ul>
+  <li><b>The incidents hub also tells of held actions.</b> For: one connection per browser. Against: the hub and its feed then have two jobs, and the name says incidents. A second connection costs a browser little.</li>
+  <li><b>The Analyst module works the deadline out itself from the tenant's approval time limit.</b> Against: the guardrail policy lives in the Response module; a copy of it could disagree with the deadline that counts.</li>
+  <li><b>The server tells the browser how much time is left.</b> For: no clock skew. Against: the value is stale the moment it arrives, and the browser needs a ticking clock anyway.</li>
+</ul>
+
+<h2>Risks and open questions</h2>
+<ul>
+  <li>Assumption: browser clocks are within a few seconds of the servers'. A larger skew shows a wrong countdown but cannot let an expired action run.</li>
+  <li>The fixed analyst name stayed after sign-in: the audit log shows every decision from the web app as one analyst until the API takes the name from the token.</li>
+  <li>The glossary has no word for the status of a held action as a whole; "approval deadline" is used for "held time plus approval time limit".</li>
+</ul>

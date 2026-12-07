@@ -1,0 +1,10 @@
+direction: right
+classes: {
+  state: {style: {border-radius: 8; shadow: true}}
+}
+unclaimed: Open, unclaimed {class: state}
+claimed: Open, claimed {class: state}
+closed: Closed {class: state}
+unclaimed -> claimed: Claim
+claimed -> claimed: Claim by the same analyst
+claimed -> closed: "Close by its analyst (EscalationClosed)"

@@ -1,0 +1,28 @@
+direction: down
+classes: {
+  external: {style: {stroke-dash: 4; border-radius: 8}}
+  part: {style: {border-radius: 8; shadow: true}}
+}
+
+hosts: Every Sentra host {
+  style.border-radius: 12
+  requests: HTTP requests {class: part}
+  messages: Wolverine messages {class: part}
+  logs: ILogger {class: part}
+  meters: Meters {class: part}
+  setup: AddSentraTelemetry {class: part}
+  requests -> setup
+  messages -> setup
+  logs -> setup
+  meters -> setup
+}
+
+aspire: Aspire dashboard {class: external}
+lgtm: Grafana stack {class: part; link: ./grafana-stack.html}
+insights: Application Insights {class: external; link: ./azure-deployment.html}
+kafka: Kafka {shape: queue; link: ./kafka.html}
+
+hosts.setup -> aspire: "local run"
+hosts.setup -> lgtm: "local run"
+hosts.setup -> insights: Azure
+lgtm -> kafka: reads lag

@@ -1,0 +1,128 @@
+<!--
+title: Approving a held response action
+kind: Design document
+status: draft
+updated: 2026-12-07
+module: Analyst, Response
+adrs: 0001, 0002, 0007, 0010, 0012, 0014, 0015
+up: response-worker.html
+-->
+<p class="lead">A response action that the guardrail policy holds waits for a human. The Analyst API learns of it from <code>ResponseActionHeld</code>, shows it in the tenant's list of actions awaiting approval, and records the analyst's approval or rejection as the event <code>ApprovalDecided</code>. The Response Worker applies that event to the <code>ResponseAction</code>: approved, or blocked. If no analyst decides within the tenant's approval time limit, the worker expires the action itself. The main trade-off: each module keeps its own record of the action, so the analyst's list and the action itself agree a moment late, and only through messages.</p>
+
+<h2>Context</h2>
+<p>The <a href="./response.html">Response module</a> creates a response action with the guardrail policy's decision. A held one has status <code>AwaitingApproval</code> and is announced as <code>ResponseActionHeld</code>, which nothing consumed so far. People reach Sentra through the Analyst API, and modules talk only through messages. ADR 0015 runs the life of an action as one message handler per transition on the aggregate, without Wolverine's saga class.</p>
+
+<h2>Goals and non-goals</h2>
+<ul>
+  <li><code>GET /tenants/{tenantId}/response-actions</code> lists the tenant's actions awaiting approval, the longest-waiting first, each with its approval deadline and status. The <a href="./approvals-screen.html">approvals screen</a> design adds the deadline and the live pushes.</li>
+  <li>An action of one tenant never appears in another tenant's list.</li>
+  <li>An analyst approves or rejects an action; the API records the decision and publishes it as an event.</li>
+  <li>The Response Worker applies the decision: an approval makes the action approved, a rejection makes it blocked. Either is announced like a policy's decision.</li>
+  <li>A second decision on the same action changes nothing: the API refuses it, and the worker ignores one that still reaches it.</li>
+  <li>A held action with no decision inside the tenant's approval time limit expires on its own, also when the worker restarted in between.</li>
+  <li>Of a decision and a timeout the first one stands: a decision after the expiry leaves the action expired, and a timeout after a decision changes nothing.</li>
+</ul>
+<p>Not in this step:</p>
+<ul>
+  <li>Running an approved action, and the audit log of who decided: see the <a href="./execution.html">execution</a> page.</li>
+  <li>Naming the analyst from the token: the caller signs in and must hold the tenant's role (<a href="./sign-in.html">sign-in</a>), but the request body still names the analyst.</li>
+</ul>
+
+<h2>Structure</h2>
+<figure class="diagram" data-d2="diagrams/approval-structure.d2">
+  <figcaption>Figure 1. The parts in both hosts and the topic between them.</figcaption>
+</figure>
+<div class="table"><table>
+  <tr><th>Project</th><th>New in it</th></tr>
+  <tr><td>Sentra.Contracts</td><td><code>ApprovalDecided</code>, the decision names in <code>ApprovalDecisions</code>, <code>ResponseActionExpired</code></td></tr>
+  <tr><td>Sentra.Analyst.Domain</td><td><code>HeldResponseAction</code>, <code>ResponseActionId</code>, <code>ResponseActionKind</code>, <code>ApprovalDecision</code>, <code>DecideResult</code>, the event <code>ApprovalDecided</code>; <code>HeldResponseAction.Expire</code></td></tr>
+  <tr><td>Sentra.Analyst.Application</td><td><code>ResponseActionHeldHandler</code>, <code>ResponseActionExpiredHandler</code>, <code>DecideApprovalUseCase</code>, the ports <code>IHeldResponseActionRepository</code> and <code>IActionsAwaitingApproval</code> with its read model</td></tr>
+  <tr><td>Sentra.Analyst.Infrastructure</td><td>table <code>held_response_actions</code> with the tenant filter, the repository, the query, a listener on <code>sentra.responses</code>, the publisher of <code>ApprovalDecided</code></td></tr>
+  <tr><td>Sentra.Analyst.Host</td><td>the approval endpoints: the list, approve and reject</td></tr>
+  <tr><td>Sentra.Response.Domain</td><td><code>ResponseAction.Approve</code>, <code>Reject</code> and <code>Expire</code>, its approval deadline and version, <code>ApprovalResult</code>, <code>AnalystId</code>, the approval time limit on <code>GuardrailPolicy</code>, the event <code>ResponseActionExpired</code></td></tr>
+  <tr><td>Sentra.Response.Application</td><td><code>ApprovalDecidedHandler</code>; <code>IResponseActionRepository.FindAsync</code>; the command <code>ExpireResponseAction</code> and <code>ExpireResponseActionHandler</code>; a delay on an outgoing message</td></tr>
+  <tr><td>Sentra.Response.Infrastructure</td><td>the version as a concurrency token, durable local queues, a retry when a save loses to another, the publisher of <code>ResponseActionExpired</code></td></tr>
+</table></div>
+
+<h2>Behaviour</h2>
+<figure class="diagram" data-d2="diagrams/approval-flow.d2">
+  <figcaption>Figure 2. From the held action to the applied decision.</figcaption>
+</figure>
+<ul>
+  <li><b>Learning of a held action.</b> The Analyst API listens to <code>sentra.responses</code>, sequentially and through the durable inbox, like its listener on <code>sentra.incidents</code>. <code>ResponseActionHeldHandler</code> stores a <code>HeldResponseAction</code> with the action's own id. The other messages on the topic have no handler here and are passed over.</li>
+  <li><b>Duplicate delivery of the held action.</b> The inbox skips a message id it has handled. As a second line the handler stores nothing when the action is known, and the primary key refuses a second row; that message is handled once more and finds the first.</li>
+  <li><b>Listing.</b> A query without change tracking, by tenant, without a decision and not expired, the longest-waiting first, through the port <code>IActionsAwaitingApproval</code>.</li>
+  <li><b>Deciding.</b> <code>POST /tenants/{tenantId}/response-actions/{actionId}/approve</code> or <code>.../reject</code> with the analyst. 204 when the decision is recorded. 409 with a problem that says what was decided and by whom when the action has a decision. 404 when the tenant has no such held action. 400 for a blank tenant or analyst. The endpoint calls <code>DecideApprovalUseCase</code>, a plain class (ADR 0012).</li>
+  <li><b>One transaction in the API.</b> The decision on the held action and <code>ApprovalDecided</code> are saved together through Wolverine's outbox, so a recorded decision is always published, once.</li>
+  <li><b>Two decisions at once.</b> The held action has a version that is a concurrency token. The first save wins; the second is refused, publishes nothing, and is answered 409 after reading the held action again.</li>
+  <li><b>Applying.</b> <code>ApprovalDecidedHandler</code> in the Response Worker loads the action by tenant and id and calls <code>Approve</code> or <code>Reject</code>. The new status and <code>ResponseActionApproved</code> or <code>ResponseActionBlocked</code> are saved in one transaction (ADR 0010). The reason names the analyst.</li>
+  <li><b>A second decision in the worker.</b> An action that is not awaiting approval refuses and says so; the handler logs it and saves nothing. This covers a redelivered event and, from ticket 21, a decision that arrives after the timeout.</li>
+  <li><b>Order.</b> <code>ApprovalDecided</code> has the key of the action's target, so it sits on the partition of the action's other messages, after <code>ResponseActionHeld</code>.</li>
+  <li><b>One tenant per message or request.</b> Both handlers and the use case enter the tenant through <code>ITenantScope</code> before the first query; the new table has the global tenant filter (ADR 0007).</li>
+  <li><b>A broken message.</b> A decision word or an entity kind the contract does not know throws an <code>ArgumentException</code> and the message is a dead letter at once.</li>
+  <li><b>A decision or a timeout for an unknown action.</b> The worker throws: the action is stored before it is announced, and the timeout is stored with it, so this is a broken invariant. The message is retried three times and then set aside as a dead letter. The Analyst API does the same with an expiry of an action it does not hold.</li>
+  <li><b>The time limit.</b> The tenant's guardrail policy carries an approval time limit; a tenant without a policy gets one hour. A held action remembers its deadline: the time it was requested plus the limit.</li>
+  <li><b>Scheduling the timeout.</b> In the transaction that stores a held action, <code>RequestResponseActionHandler</code> also sends the command <code>ExpireResponseAction</code> to its own worker, to be delivered when the limit has passed. Wolverine keeps it in PostgreSQL; with durable local queues it survives a restart (ADR 0015).</li>
+  <li><b>Expiring.</b> <code>ExpireResponseActionHandler</code> loads the action and calls <code>Expire</code>. An action that still awaits approval becomes <code>Expired</code> and <code>ResponseActionExpired</code> is announced in the same transaction. An action that was decided in the meantime refuses, and the handler saves nothing.</li>
+  <li><b>Decision and timeout at the same moment.</b> The decision arrives on the Kafka listener and the timeout on a local queue, so both can load the action as awaiting. The action has a version that is a concurrency token: the first save wins, the second fails, is handled again, finds the action no longer awaiting, and changes nothing. Nothing is dead-lettered.</li>
+  <li><b>The analyst's list.</b> The Analyst API reacts to <code>ResponseActionExpired</code>: the held action is marked expired and leaves the list. A decision on it is then answered 409, expired. If an analyst decided a moment before the expiry arrived, the worker ignores that decision and the API shows the action as expired: the worker's word stands.</li>
+</ul>
+
+<h2>Domain model</h2>
+<figure class="diagram" data-d2="diagrams/approval-domain.d2">
+  <figcaption>Figure 3. The held action in the Analyst module and the action it mirrors.</figcaption>
+</figure>
+<p><b>HeldResponseAction</b> (aggregate root, Analyst module): a response action held for approval, as the analyst sees it.</p>
+<ul>
+  <li>It has the id of the response action it mirrors, and belongs to one tenant.</li>
+  <li>It carries what the analyst needs to decide: the kind of action, the target, the incident, and the policy's reason for holding it. The reason is not blank.</li>
+  <li>It starts without a decision: it awaits approval.</li>
+  <li>An analyst decides on it once: <code>Approved</code> or <code>Rejected</code>, with who and when. A second decision is refused.</li>
+  <li>It can expire, whatever was decided on it: the Response module says so, and an expired held action takes no decision.</li>
+  <li>Every change moves the version on.</li>
+</ul>
+<p>Events: <code>ApprovalDecided</code> when an analyst decides.</p>
+<p><b>ResponseAction</b> (aggregate root, Response module) gains three transitions.</p>
+<ul>
+  <li><code>Approve</code> moves it from <code>AwaitingApproval</code> to <code>Approved</code> and raises <code>ResponseActionApproved</code>.</li>
+  <li><code>Reject</code> moves it from <code>AwaitingApproval</code> to <code>Blocked</code> and raises <code>ResponseActionBlocked</code>.</li>
+  <li><code>Expire</code> moves it from <code>AwaitingApproval</code> to <code>Expired</code> and raises <code>ResponseActionExpired</code>.</li>
+  <li>In any other status all three answer <code>NotAwaitingApproval</code> and change nothing.</li>
+  <li>A held action has an approval deadline; every transition moves its version on.</li>
+</ul>
+
+<h2>Messages</h2>
+<div class="table"><table>
+  <tr><th>Message</th><th>Topic</th><th>Key</th><th>Publisher</th><th>Consumers</th></tr>
+  <tr><td>ResponseActionHeld</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Response Worker</td><td>Analyst API (consumer group <code>sentra-analyst</code>)</td></tr>
+  <tr><td>ApprovalDecided</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Analyst API</td><td>Response Worker (consumer group <code>sentra-response</code>)</td></tr>
+  <tr><td>ResponseActionApproved</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Response Worker</td><td>none; the worker executes because of its own command, see <a href="./execution.html">execution</a></td></tr>
+  <tr><td>ResponseActionBlocked</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Response Worker</td><td>none yet</td></tr>
+  <tr><td>ResponseActionExpired</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Response Worker</td><td>Analyst API</td></tr>
+  <tr><td>ExpireResponseAction</td><td>none: a scheduled command inside the worker</td><td>none</td><td>Response Worker</td><td>Response Worker</td></tr>
+</table></div>
+<p><code>ApprovalDecided</code> carries the tenant, the action id, the decision (<code>approved</code> or <code>rejected</code>), the analyst and the time.</p>
+
+<h2>Alternatives considered</h2>
+<ul>
+  <li><b>Wolverine's saga class for the lifecycle.</b> Weighed in ADR 0015.</li>
+  <li><b>The API publishes the decision and stores nothing.</b> For: no second record of the action. Against: the list of actions awaiting approval needs a store on the API's side anyway, and without the decision in it a decided action stays in the list until the worker's answer comes back.</li>
+  <li><b>The API reads and changes the <code>response</code> schema.</b> For: one record, no delay. Against: two modules on one table, against the rule that modules talk only through messages.</li>
+  <li><b>Two events, one for approval and one for rejection.</b> For: no decision word to parse. Against: two message types, two handlers and two publishing rules for one fact with two values; <code>EscalationClosed</code> carries its outcome the same way.</li>
+  <li><b>The API takes a decided action off its list only when the worker announces the result.</b> For: the list shows what the worker knows. Against: an analyst who has just decided would still see the action, and a second click would be accepted.</li>
+  <li><b>A status on the held action</b> next to the decision. For: one field tells the state. Against: two fields that must agree; no decision already means awaiting.</li>
+</ul>
+
+<h2>Risks and open questions</h2>
+<ul>
+  <li>If <code>ApprovalDecided</code> ends as a dead letter in the Response Worker, the API shows the action as decided while it still awaits approval there. An operator has to replay it from the Response Worker's own dead letters (ADR 0026).</li>
+  <li>If <code>ExpireResponseAction</code> ends as a dead letter, the action never expires and stays on the analysts' list until someone decides on it or an operator replays the command.</li>
+  <li>The expiry is not checked against the clock: the scheduled command is the timer. A command delivered early, which Wolverine does not do, would expire the action early. A check in the aggregate was left out because the clocks of two replicas can differ, and a timeout a few milliseconds "early" would then be set aside. The tests control the clock for the instants that are stored and announced; the wait itself is real time, with limits of seconds.</li>
+  <li>A held action stored before the approval timeout existed has no deadline and no scheduled command, so it never expires. Nothing is deployed yet; a deployed system would need a one-off command per such action.</li>
+  <li>The one-hour limit of a tenant without a policy is a first value, not a product decision.</li>
+  <li>The analyst's list does not show the deadline yet.</li>
+  <li>The analyst in the request body is taken on trust: a signed-in analyst of a tenant can approve under any name. Taking the name from the token is left open (ADR 0024).</li>
+  <li>Who decided, and when, is in the worker's audit log: see <a href="./execution.html">execution</a>.</li>
+  <li>Two replicas of the Response Worker never handle decisions on one action at once, because both decisions share a partition. The race with the timeout is settled by the version column (ADR 0015).</li>
+  <li>The glossary in <code>CLAUDE.md</code> has "response action" and "held for approval", which <code>HeldResponseAction</code> is built from. The analyst's decision is the glossary's "approval decision": approved or rejected; a rejected action is blocked.</li>
+</ul>

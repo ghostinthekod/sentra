@@ -1,0 +1,25 @@
+direction: right
+classes: {
+  part: {style: {border-radius: 8}}
+}
+ing: Ingestion API {class: part; link: ./ingestion-api.html}
+pipe: Pipeline Worker {class: part; link: ./pipeline-worker.html}
+resp: Response Worker {class: part; link: ./response-worker.html}
+api: Analyst API {class: part; link: ./analyst-api.html}
+proj: Projection Worker {class: part; link: ./projection-worker.html}
+
+kafka: Kafka {
+  style.border-radius: 12
+  alerts: sentra.alerts {shape: queue}
+  incidents: sentra.incidents {shape: queue}
+  responses: sentra.responses {shape: queue}
+}
+ing -> kafka.alerts: AlertReceived
+kafka.alerts -> pipe
+pipe -> kafka.incidents: incidents, verdicts
+kafka.incidents -> api: escalations
+api -> kafka.responses: analyst decisions
+pipe -> kafka.responses: action requests
+kafka.responses <-> resp: requests, results
+kafka.incidents -> proj
+kafka.responses -> proj

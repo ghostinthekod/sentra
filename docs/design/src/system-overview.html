@@ -1,0 +1,88 @@
+<!--
+title: Sentra system overview
+kind: Design document
+status: draft
+updated: 2026-12-07
+module: All
+adrs: 0001, 0002, 0003, 0004, 0005, 0006, 0007, 0008, 0013, 0026
+-->
+<p class="lead">Sentra receives security alerts from customer tenants, groups them into incidents, lets an LLM agent judge each one, and then closes it, hands it to a human analyst, or takes a response action within the tenant's rules. This page is the map: click any part of the diagram to open its own page.</p>
+
+<h2>Context</h2>
+<p>Sentra is a practice project shaped like a managed detection and response platform. Its purpose is to learn idiomatic .NET and Azure by building an event-driven system end to end.</p>
+<p>The parts never call each other directly. Each one does its job, records the result, and announces it as an event on Kafka. Whoever cares about that event picks it up. This keeps the parts independent: one can be slow, restarted or scaled without the others noticing.</p>
+
+<h2>Goals and non-goals</h2>
+<h3>Goals</h3>
+<ul>
+  <li>An alert posted twice is processed once.</li>
+  <li>Events about one user or device in one tenant are handled in order.</li>
+  <li>No tenant can see another tenant's data.</li>
+  <li>A response action runs only if the tenant's guardrail policy or a human allows it, and runs once.</li>
+  <li>Every step of one alert shows up as a single trace.</li>
+</ul>
+<h3>Non-goals</h3>
+<ul>
+  <li>Real Microsoft Defender or Sentinel data. Alerts come from a simulator.</li>
+  <li>Production scale. A handful of tenants and modest volume.</li>
+</ul>
+
+<h2>Structure</h2>
+<p>Five .NET hosts, one database, one broker and a web app. Solid boxes are parts we build; dashed boxes are outside the system or simulated.</p>
+<p>Three projects are shared by the hosts and are not on the diagram: <code>Sentra.Contracts</code>, the messages between modules; <code>Sentra.ServiceDefaults</code>, the telemetry and sign-in setup every host calls at startup (ADR 0008, 0024); and <code>Sentra.DeadLetters</code>, the operator endpoints of every host that listens to Kafka (ADR 0026).</p>
+<p>An operator, someone who runs Sentra rather than an analyst of a tenant, lists and replays each host's own dead letters at <code>/dead-letters</code> on that host: the Analyst API, the Pipeline Worker and the Response Worker. Only the <code>operator</code> role is let in, and no host reads another's message store (ADR 0013, 0026).</p>
+
+<figure class="diagram" data-d2="diagrams/system-overview.d2">
+  <figcaption>Figure 1. The parts of Sentra and the messages between them. Click a part to open its page.</figcaption>
+</figure>
+
+<h2>The parts</h2>
+<div class="parts">
+  <a href="ingestion-api.html"><b>Ingestion API</b><span>The front door. Accepts alerts and makes sure each is stored once.</span></a>
+  <a href="kafka.html"><b>Kafka</b><span>The message log every part reads from and writes to.</span></a>
+  <a href="postgresql.html"><b>PostgreSQL</b><span>Where each part keeps its own data.</span></a>
+  <a href="pipeline-worker.html"><b>Pipeline Worker</b><span>Groups alerts into incidents and decides what happens to each.</span></a>
+  <a href="triage-agent.html"><b>Triage agent</b><span>The LLM that investigates an incident and gives a verdict.</span></a>
+  <a href="response-worker.html"><b>Response Worker</b><span>Checks guardrails, waits for approval, runs the action.</span></a>
+  <a href="projection-worker.html"><b>Projection Worker</b><span>Keeps per-tenant numbers up to date from the incident facts.</span></a>
+  <a href="analyst-api.html"><b>Analyst API</b><span>What the web app talks to.</span></a>
+  <a href="web-app.html"><b>React web app</b><span>Where you watch and drive the whole system.</span></a>
+  <a href="sign-in.html"><b>Sign-in</b><span>Who may see and post for which tenant: Entra ID tokens and app roles.</span></a>
+  <a href="telemetry.html"><b>Telemetry</b><span>Traces, metrics and logs from every host, and where they go locally and in Azure.</span></a>
+  <a href="grafana-stack.html"><b>Grafana stack</b><span>Dashboards and the lag alert, from files in the repository.</span></a>
+  <a href="azure-deployment.html"><b>Azure deployment</b><span>One azd up: Container Apps, Event Hubs signed in to through Entra ID, Application Insights.</span></a>
+  <a href="kubernetes-deployment.html"><b>Kubernetes deployment</b><span>One script to a local cluster: a Helm chart, probes, KEDA scaling on lag, and what changes for AKS.</span></a>
+  <a href="messages.html"><b>Events and commands</b><span>Every message: its name, its meaning, who sends it, who listens and who reacts.</span></a>
+</div>
+
+<h2>Behaviour</h2>
+<p>The life of one alert:</p>
+<ol>
+  <li>The simulator or the web app posts an alert to the Ingestion API, which stores it and announces <code>AlertReceived</code>.</li>
+  <li>The Pipeline Worker adds the alert to an incident for that user or device.</li>
+  <li>The triage agent investigates the incident and returns a verdict.</li>
+  <li>A confident benign verdict closes the incident. A doubtful one escalates it to an analyst. A malicious one may request a response action.</li>
+  <li>The Response Worker checks the tenant's guardrail policy: allow, forbid, or ask a human and wait.</li>
+  <li>An allowed action is executed once and recorded in the audit log.</li>
+  <li>The Projection Worker turns the incident facts into per-tenant numbers, which the Analyst API serves.</li>
+</ol>
+
+<h2>Messages</h2>
+<div class="table"><table>
+  <tr><th>Topic</th><th>Carries</th><th>Written by</th><th>Read by</th></tr>
+  <tr><td>sentra.alerts</td><td>AlertReceived</td><td>Ingestion API</td><td>Pipeline Worker</td></tr>
+  <tr><td>sentra.incidents</td><td>IncidentOpened, IncidentTriaged, IncidentAutoResolved, IncidentEscalated, EscalationClosed</td><td>Pipeline Worker, Analyst API</td><td>Analyst API, Projection Worker</td></tr>
+  <tr><td>sentra.responses</td><td>RequestResponseAction, ResponseActionApproved, ResponseActionBlocked, ResponseActionHeld, ApprovalDecided, ResponseActionExpired, ResponseActionExecuted, ResponseActionFailed</td><td>Pipeline Worker, Response Worker, Analyst API</td><td>Response Worker, Analyst API</td></tr>
+</table></div>
+<p>Every message is keyed by tenant + entity and carries the tenant and a correlation identifier.</p>
+<p>Each message with its meaning, its listeners and what reacts to it is on the <a href="messages.html">events and commands</a> page.</p>
+
+<h2>Alternatives considered</h2>
+<p>Each major choice has its own decision record, linked under ADRs in the side rail: broker, messaging library, store, triage, approval workflow, hosting, tenant isolation and telemetry.</p>
+
+<h2>Risks and open questions</h2>
+<ul>
+  <li>The Wolverine features the design leans on (durable outbox, inbox, dead letters, scheduled messages, trace propagation) were checked in spikes. What held, what needed a setting and what was not covered is listed under "Verified" in ADR 0001, 0002, 0005 and 0008.</li>
+  <li>The LLM provider is not chosen yet.</li>
+  <li>The overview diagram is wide; it is meant to be zoomed.</li>
+</ul>

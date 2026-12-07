@@ -1,0 +1,46 @@
+<!--
+title: React web app
+kind: Component
+status: draft
+updated: 2026-12-06
+module: Web
+adrs: 0019
+up: system-overview.html
+-->
+<p class="lead">The screen where you watch Sentra work and try it yourself: fire a test alert, see the incident appear, read how the agent reasoned, and approve or reject an action.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li><b>Send test alerts:</b> pick a scenario (phishing, impossible travel, noisy false positive) and a tenant.</li>
+  <li><b>Incident list:</b> updates live as incidents open, get a verdict and close.</li>
+  <li><b>Incident detail:</b> the alerts, the verdict, and the agent's trail: each lookup it made and what came back.</li>
+  <li><b>Approvals:</b> actions waiting for a human, with a countdown to the timeout.</li>
+  <li><b>Metrics:</b> per-tenant numbers, and the dead-letter list with a replay button.</li>
+</ul>
+
+<div class="note">Built so far: test alerts and the live incident list, described in <a href="./incident-list.html">Live incident list and test alerts</a>. The other screens come with their tickets.</div>
+
+<h2>How it works</h2>
+<p>The app holds no business rules. It shows what the Analyst API returns and sends what the user clicks. Test alerts are the one exception to "everything goes through the Analyst API": they are posted to the Ingestion API, the same way a real alert source would.</p>
+
+<figure class="diagram" data-d2="diagrams/web-app.d2">
+  <figcaption>Figure 1. The screens and which API each one talks to.</figcaption>
+</figure>
+
+<h2>Technology behind the scenes</h2>
+<div class="table"><table>
+  <tr><th>Technology</th><th>What it is</th><th>Why it is used here</th></tr>
+  <tr><td>React + TypeScript</td><td>A component-based UI library with static types</td><td>Typed components; the API client is generated from OpenAPI</td></tr>
+  <tr><td>Vite</td><td>A fast development server and bundler</td><td>Instant reload; Aspire starts it next to the .NET services</td></tr>
+  <tr><td>SignalR client</td><td>The browser side of ASP.NET Core's real-time library</td><td>Receives live incident updates</td></tr>
+  <tr><td>MSAL</td><td>Microsoft's sign-in library for browsers</td><td>Signs the analyst in with Entra ID and gets the token the APIs expect</td></tr>
+</table></div>
+
+<h2>When things go wrong</h2>
+<ul>
+  <li><b>The live connection drops:</b> the client reconnects and reloads the list, so nothing is missed.</li>
+  <li><b>An action expires while you are looking at it:</b> the countdown reaches zero and the buttons are disabled.</li>
+  <li><b>The API is down:</b> the app shows that it cannot reach it, with a retry.</li>
+</ul>
+
+<div class="note">Why React and not a .NET option such as Blazor is in ADR 0019.</div>

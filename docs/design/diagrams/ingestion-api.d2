@@ -1,0 +1,18 @@
+direction: down
+classes: {
+  external: {style: {stroke-dash: 4; border-radius: 8}}
+  step: {style: {border-radius: 8}}
+}
+src: Simulator or web app {class: external}
+api: Ingestion API {
+  style.border-radius: 12
+  validate: 1. Validate {class: step}
+  dedupe: 2. Seen before? {class: step}
+  save: 3. Save alert + outbox row {class: step}
+  validate -> dedupe -> save
+}
+pg: PostgreSQL {shape: cylinder; link: ./postgresql.html}
+kafka: sentra.alerts {shape: queue; link: ./kafka.html}
+src -> api.validate: POST alert
+api.save -> pg: one transaction
+pg -> kafka: outbox relay sends AlertReceived

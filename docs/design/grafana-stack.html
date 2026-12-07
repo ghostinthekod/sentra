@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grafana stack</title>
+<style>
+  /* Layout: a sticky rail (contents + document facts) beside one reading column; diagrams take the full column width. */
+  :root {
+    --paper: #f5f6f8; --surface: #ffffff; --ink: #131722; --muted: #5a6474;
+    --rule: #e1e5eb; --rule-strong: #c5ccd6; --tint: #eaeef5; --dot: #d3d9e2;
+    --accent: #2f5bea; --accent-soft: #e4ebff;
+    --ok: #1f8a4c; --warn: #b7791f; --off: #6b7280;
+    --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+      --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+      --accent: #8aa6ff; --accent-soft: #1c2742;
+      --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+    --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+    --accent: #8aa6ff; --accent-soft: #1c2742;
+    --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 var(--font-body); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  .page { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 64px; max-width: 1260px; margin: 0 auto; padding: 0 32px; }
+
+  /* Rail */
+  .rail { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 44px 0 32px; display: flex; flex-direction: column; gap: 32px; }
+  .brand { font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+  .brand b { color: var(--accent); font-weight: 600; }
+  .up { font-size: 14px; text-decoration: none; }
+  .up:hover { text-decoration: underline; }
+  .toc { display: flex; flex-direction: column; }
+  .toc a { padding: 7px 0 7px 16px; border-left: 2px solid var(--rule); color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .toc a:hover { color: var(--ink); }
+  .toc a.active { color: var(--ink); border-left-color: var(--accent); font-weight: 600; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; font-size: 13.5px; align-items: baseline; }
+  .facts dt { font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .facts dd { margin: 0; }
+  .status { display: inline-block; padding: 2px 10px; border-radius: 999px; font: 600 11.5px var(--font-mono); letter-spacing: 0.04em;
+            color: var(--warn); border: 1px solid currentColor; }
+  .status[data-status="accepted"] { color: var(--ok); }
+  .status[data-status="superseded"] { color: var(--off); }
+
+  /* Reading column */
+  main { min-width: 0; padding: 60px 0 140px; counter-reset: section; }
+  .eyebrow { margin: 0; font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+  h1 { margin: 12px 0 22px; font: 650 clamp(2.1rem, 4.2vw, 3rem)/1.08 var(--font-display); letter-spacing: -0.025em; text-wrap: balance; }
+  .lead { margin: 0; max-width: 60ch; font-size: 1.22rem; line-height: 1.55; color: var(--ink); }
+  h2 { counter-increment: section; display: flex; align-items: baseline; gap: 16px; margin: 80px 0 18px; padding-top: 28px; border-top: 1px solid var(--rule);
+       font: 650 1.5rem/1.25 var(--font-display); letter-spacing: -0.012em; text-wrap: balance; scroll-margin-top: 12px; }
+  h2::before { content: counter(section, decimal-leading-zero); font: 500 13px var(--font-mono); letter-spacing: 0.06em; color: var(--accent); }
+  h3 { margin: 30px 0 8px; font: 600 1.02rem/1.4 var(--font-body); }
+  p, ul, ol { max-width: 68ch; }
+  p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 5px 0; }
+  li::marker { color: var(--accent); }
+  code { font: 0.87em var(--font-mono); background: var(--tint); padding: 2px 6px; border-radius: 5px; }
+  .note { max-width: 68ch; margin: 18px 0; padding: 14px 18px; border-radius: 12px; background: var(--accent-soft); font-size: 15px; }
+
+  .table { margin: 18px 0; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+  th { padding: 11px 16px; text-align: left; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+       background: var(--tint); border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 13px 16px; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { font-weight: 600; }
+
+  /* Cards linking to component pages */
+  .parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 18px 0; }
+  .parts a { display: block; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+  .parts a:hover { border-color: var(--accent); }
+  .parts b { display: block; margin-bottom: 4px; }
+  .parts span { font-size: 14px; color: var(--muted); line-height: 1.45; display: block; }
+
+  /* Diagram viewer */
+  figure.diagram { margin: 26px 0 10px; }
+  .diagram-view { position: relative; height: var(--frame-height, clamp(380px, 62vh, 640px)); border: 1px solid var(--rule); border-radius: 14px;
+                  background-color: var(--surface); background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 22px 22px;
+                  overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+  .diagram-view.dragging { cursor: grabbing; }
+  .diagram-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .diagram-stage svg { display: block; max-width: none !important; }
+  .diagram-stage a { cursor: pointer; }
+  .diagram-tools { position: absolute; right: 14px; bottom: 14px; z-index: 2; display: flex; gap: 2px; padding: 4px;
+                   background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 11px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); }
+  .diagram-tools button { min-width: 34px; height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink);
+                          font: 500 13px var(--font-body); cursor: pointer; }
+  .diagram-tools button:hover { background: var(--tint); }
+  .diagram-hint { position: absolute; left: 16px; bottom: 18px; font: 11px var(--font-mono); color: var(--muted); pointer-events: none; }
+  figure.diagram figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram.is-full::before { content: ""; position: fixed; inset: 0; z-index: 40; background: rgb(8 10 14 / 0.55); }
+  figure.diagram.is-full .diagram-view { position: fixed; inset: 20px; height: auto; z-index: 41; box-shadow: 0 30px 80px rgb(0 0 0 / 0.4); }
+  .diagram-error { padding: 18px 20px; border: 1px dashed var(--rule-strong); border-radius: 12px; color: var(--warn); font: 13px/1.5 var(--font-mono); white-space: pre-wrap; }
+
+  @media (max-width: 920px) {
+    .page { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 20px; }
+    .rail { position: static; height: auto; overflow: visible; padding: 28px 0 0; gap: 20px; }
+    .toc { display: none; }
+    main { padding-top: 36px; }
+    .diagram-hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<aside class="rail">
+  <a class="brand" href="system-overview.html"><b>Sentra</b> / design</a>
+  <a class="up" href="system-overview.html">&larr; Back to system overview</a>
+  <nav class="toc" aria-label="Contents"></nav>
+  <dl class="facts">
+    <dt>Status</dt><dd><span class="status" data-status="draft">Draft</span></dd>
+    <dt>Updated</dt><dd>2026-12-07</dd>
+    <dt>Module</dt><dd>none</dd>
+    <dt>ADRs</dt><dd><a href="../adr/0008-export-telemetry-with-opentelemetry.md">0008</a>, <a href="../adr/0023-read-consumer-lag-from-kafka-in-the-grafana-collector.md">0023</a></dd>
+  </dl>
+</aside>
+
+<main>
+<p class="eyebrow">Component</p>
+<h1>Grafana stack</h1>
+<p class="lead">The control room. One container with Grafana, Prometheus, Tempo and Loki that every host sends its telemetry to, with a dashboard of the pipeline and an alarm that goes off when a worker falls behind.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li>Receives traces, metrics and logs from every .NET host, beside the Aspire dashboard, which keeps getting them too.</li>
+  <li>Reads Kafka itself for the consumer lag of every Sentra consumer group: how many messages a worker still has to read.</li>
+  <li>Shows the <b>Sentra pipeline</b> dashboard: alerts accepted per second, messages handled per host, consumer lag per group, triage duration (median and 95th percentile), and verdicts per minute by verdict and by who decided.</li>
+  <li>Fires the <b>Sentra consumer lag</b> alert when a group is more than 20 messages behind for 20 seconds.</li>
+  <li>Keeps nothing between runs except what is in the repository: the dashboard and the alert rule are files.</li>
+</ul>
+
+<h2>How it works</h2>
+<p>The one idea that matters most: the lag is measured from the outside. A worker that has stopped reports nothing about itself, and that is exactly when the alert must fire. So the collector inside the Grafana container asks Kafka every five seconds how far each group is behind, and Grafana alerts on that (ADR 0023).</p>
+
+<figure class="diagram" data-d2="diagrams/grafana-stack.d2">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-d2-version="v0.9.0" preserveAspectRatio="xMinYMin meet" viewBox="0 0 1724 407"><svg class="d2-472042411 d2-svg" width="1724" height="407" viewBox="-19 -19 1724 407"><style type="text/css"><![CDATA[
+.d2-472042411 .text {
+	font-family: "d2-472042411-font-regular";
+}
+@font-face {
+	font-family: d2-472042411-font-regular;
+	src: url("data:application/font-woff;base64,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");
+}
+.appendix-icon {
+	filter: drop-shadow(0px 0px 32px rgba(31, 36, 58, 0.1));
+}
+.d2-472042411 .text-bold {
+	font-family: "d2-472042411-font-bold";
+}
+@font-face {
+	font-family: d2-472042411-font-bold;
+	src: url("data:application/font-woff;base64,d09GRgABAAAAAA/sAAoAAAAAGCAAAguFAAAAAAAAAAAAAAAAAAAAAAAAAABPUy8yAAAA9AAAAGAAAABgXxHXrmNtYXAAAAFUAAAAtAAAAPYE7gVaZ2x5ZgAAAggAAAkaAAAMUA2NumloZWFkAAALJAAAADYAAAA2G38e1GhoZWEAAAtcAAAAJAAAACQKfwXqaG10eAAAC4AAAACiAAAArFOgB05sb2NhAAAMJAAAAFgAAABYRKZHoG1heHAAAAx8AAAAIAAAACAAQwD3bmFtZQAADJwAAAMvAAAIKgjwVkFwb3N0AAAPzAAAACAAAAAg/9EAMgADAioCvAAFAAACigJYAAAASwKKAlgAAAFeADIBKQAAAgsHAwMEAwICBGAAAvcAAAADAAAAAAAAAABBREJPACAAIP//Au7/BgAAA9gBESAAAZ8AAAAAAfAClAAAACAAA3ichM05LrQBAIfx38y832cb+76/xlpYwg1EREFEwgWUohGNOJLlAEJiOYpWqRGav5hCK0/7Sx5U1FRQV3hDQ6lQVVqxas2GTVu27dhz4MiJMxcuE5SWm2b91+zad+jYqfMfk9d85SOfec9LnvOUxzzkPne5zU2uc9U8/1XFgkXzlsyaU1VT+Oe/Fq3atOtQ16lLtx69+vQbMGjIsBGjxoybMGnKtNKMBt8AAAD//wMA5PsuLXichFZ7bBzV9T737mPwehx7dnZ29uF9jndmd22v452dGT/WXm+8XjvOrl+JHYc4drDy4xdixzbEqQ2YBgnoA5wCdaAB2kJRqz4UWqGoUkvrVkUCapH/AkWqCqUtSlX+KCvkooras9XMbhzHrdR/9q5m7j33O9/5vnMGTDAEgKfxJTBABVSDFRgAkQpQIVEQOEIRFYVjDYqAKGIIW9XvfVeIGCMRY9R/2ffA1BTKT+JL27PH89PTn021t6vf/vlr6kV07jUAXPwcAHfjVagACoAmRIHnBc5sNtAizQkccaPmieoqd5WRdH5+7dVr3wy/FUb9yWTznJg4qz6GV7cXX3gBAABBrLiJ9+PL4AYwBXleSsiyGLezBM9zQbOZsdnFuKywZnRi5PHDoxdHUqcCA06FazhYP9YXTjkGRsjcM2dnnxsWg5OsJz554NRCnXPiJCDIA6BP8CpUAohUgAkwIsMxASaPLqv/+uADVI1XVx558NmVHQwZfBl8/w1DGYLESSJlNqOzx54ePfrU0d67/XlnSzR3cuK4jSdn/x68twwkEZi0exemTy1YLAvL6juBWAkLnsWrQGrci5RIiwaaMxBMfs34+stv/O07L+bwqvoPVKluqcuIPvUTKOP/M14FU+lMgMmvIYxXtwsa5HLMHF4FWn9PsyLPS5JIcQaBs9sZJv+NH3UZjftWtcVUhVfVXz6VeLjtxvYi6vmavNL2VwDAOvdfxJeheg/7dsZmNgtxWUqUCUBj448dOvTYeOm3e2Cgu3tggBx57szMM4ODz54589zIhcXp6bm56elFLW4eAO/X87Xp6MoROY6hxLgWlMt/2Hc+m13sGe5b7kpm8KowMZibbnofjZwWo6X8uOImtuDLENWRCYpdq4KU4AUhhv+jQCxbugHZui7Ej3Bj4VijWD8aSPLt92RaFqKH/F0C39gaPdKebZsj98f+z8sHPT6PtW5fU7ZJHk80RE843b5ar5cKOo70yBMtgMAJgGm8CoSWAScFGI66dhV9fhXXrKxsFzSMGKLFTfQO2gIncABskJcSsqJDIgQdIENxmieUuKxIupZ/lRl6dA1zEV9XndQ00zZ197LF6Ou9wxmiB5I+8mhqYLw6IDiYuzx1c/epH4m13H0sfdRS73Gw+n3p4ia243WwlZUqcARHiQyxp2hckGDsdtQT6PYYyXNrRk8mmBxvSk6N8/JYQ8QWJgN+Ca9fybk8nffmRu9PLWdzX2p827pP572uuInW0Ra49nrhlhVYsxk5e+bTfV/IxHprezi/lErtd8TottAY2XF+5PBih5ed8uTSXXmm+qTfXeJKKG6iLbwONPhvcqWhZgVJ3MXSzYJ+OjHfPpWItDjNa8sWoyuLHYKVrrdxchP5xP3D5ztrHbkfbnc3u7hlm/Nt677u3oM9gHXsf0Jb4NjjZE0bREBTkMKazQZRlzXy9d53oHu2vfdEkxGr71myzZLczE8+f1VoCMpk5+LI8GIqNZOhQxWyGDjm8qK2iNSk5YLAAYAW8Ya2atpQ9uiRERmOuvPAgbqhbl+ixl3lIt3eY8fQQ2dNbmksQZpnTaYA7z2nPgJggGCxERNoC5qgHfp1ZngpoUg69vIii3FWZLiyiYKCRpCoyctmNht2uZQu/eeCvL7l07bJll7a7Xe4Im2TUkPgp4NERWJc8fiswcjQxF2ZlX6PIHg8ghCJdwkh0Rkg3R3XXS0NybCxKuxzx2uM1kx9cjBMzlQGba39dZZqO21t7xaHY2gjGhEi4XAkqq7VOdkag8HhrPWUuElrxdY1CuKONhmKo3TSCSq9RtQeig8fXPP4a8MOvH7lmLN+5oR6DQXksJNVX4ViERQAeB9fxzxEAICAKDy+E9uL13f6qCISNCcQTPpJ47de+vEvXlxI4XV17o1r6h9+0/uAtr+4iax4Hap1XiVKpHYE/Ntc+xpVYSLMVjJEHj+Eue33WCtCZ02Edg7A4EFbENDvYUU9B/a2TIidNa15ONsspelAf/PQoTWPP7Rf+2lChS5fY3042Hwzvf3qq+XlJk9oC2y779jN07LF6M/vEIUKKW/jbTyV9K5r53/3b3tqPpOZT6XmMpm5VGMs1hhrbCx7tWPx8Mj5jqV8VzqnWVaDlS72YTvaAhq8AOwtdLr8eIFl6FttRkvfc1C483RySvYnXaZBXh6rj9rCP8M/aHZxXz03upxyOwefRnU7TUbPHT2JtsB6G78Efytzd45nai2OKmdNbYcNFY7Gm02mC0ZjJK5+CAiY4iZ6EW2BoNf11mzgS7NhJ5g2GbyYsZmvN/8/fyCY8gW8npjL2x6+Z7T1qO+AK+FqbeX9HZHTJO+bcLpZmrLTFrKuNdIzJjjGbXbB4dxXybXGuk+UtE0VN9EcXgRW7y6SxEmKImpu39UYYWIwk6MeWFriPKTTwtIKeWZs46z50UfPvRUNmY0zZrIUK1ncRP9EBbDt0SZVboe/Gz645vXX8va15UqDr5+cOYES6h+liMuD+tSanlADIM0HqIgKUAUgGkTWbtcKpSii4er3L3VZaIuxgrakL76MCh+H8oKQD32s1tzsX7iAChDYc25XBK78PUcQl1a+vt9sMRuJqgrlQktFNWEkKoimryxdaSSqCCNRSTSgwo1QH8/3czf0tS90Q615k8uGw1nuTf0+stiJtlEB3LvrpSi3Qd6Hl+2BahdhvSMUthC/vtRbabUY76AqkhevsC2Dr5uNC8hU53Ghv7wbzIa4Xu5dtbJztPytkAVAv8cPanyI2jiRZFnRmk/28aVEX3B2aQnNH7fU2ra3lkr7vQDoI/xlqNX2d2IpsWtm6yrXJqrIhIYfyjZHgopjqGk6k5qU2icSjqT94SP5h+5pbGoWXINxMX68Q5qflw2mFS1uR3ETPoFXoPLmhCuZ5lleFHleFElJCEtSWJC0vbFiJwJ4RfMAK8iyEAxyu47kvC1tCBsxJ8t8PDHx+oAtHaoP87H+9MhyKYd62EAB1AwGAEUSmfrPNk6f1p5XFU8iGb+pPWdp0VC1cXLjJcPdW8+XfQfvoIL2Tuuf6TVUUGsAFV/BrXAYX9dwU7tAhGKxUCgWw61RjotGOS4K/wYAAP//AwDXOpLqAAAAAQAAAAILhTPrWn9fDzz1AAED6AAAAADYXaCEAAAAAN1mLzb+N/7ECG0D8QABAAMAAgAAAAAAAAABAAAD2P7vAAAImP43/jcIbQABAAAAAAAAAAAAAAAAAAAAK3icBMAxSsRAFMbx//sCQTFihCixSaEDghmmVTBTvCaVA4JaeAGPoTew3zvsNtvuBbbf22yT/WnLO3tQXo6aSQoU/ZL0Q1FN0YqiNUmfFEUeFLnTFU/KuB0IyjyqJtgXvW651ytuHc8KuA149Y1rwjUSlHH7x23Hjf1xrRcmXdBUZ/Q6p1HLrJbBItkiyd4Y7YNL63BYNicAAAD//wMAulAXMwAAAAAALAAsAFAAfACSAMIA3ADsAQ4BOgFcAZwBrgHmAhgCRAJ2AqoC0AM4A1oDZgN+A5oDzAPuBBoESgRqBKYEzATuBQoFQgVyBYoFtgXMBewF+AYGBhIGKAABAAAAKwCQAAwAYwAHAAEAAAAAAAAAAAAAAAAABAADeJyclM9uG2UUxX9ObNMKwQJFVbqJvgWLIrVjUyVV26wmpFZGRHHwuCAkhDS2J7bl8czIM3YanoA1b8FbdMVD8ByINbrX165dEAUrinVm5v4537nnfsABf7JPpXof+K2eGq5wVL82vMe9+oXhfVr1PcNVHtV+N1xjUFsYrvN5rWP4I95WfzF8j+Pqj4bvc1htGf6Yp9UDw5/sO/4w/CnHvF3iCjznZ8MVDskN73HAD4b3eYDVrFR5QNNwjc84MlznCOgypiRhTMoQxw1jhsyZEVMQEjNjzA0xAxwBPgmlvk2JFDmG//g2IqRkRqQVR5Q4EkISIgpGVvEnzcq41o7SZ6ZIuvmUjIjoacaEiBRHxpCMlJiJ1ikpyXlJgwYFfeWbU1LgUTAmwSNjxpAGbVpc0mXEmAJHSysJs5CMG0puibS/swhRpk9MSmGs5qQMlKdTfrFmB1ziaJNr7Gbly60Kj3F8q9nCTWIcX+Lpv9tgtt13xSZioXqKhj0S5XmrExyp4tLX5xvFJS9xO+mzzeTDGg2Uncx6TI+5zl/mJ3nCJMW5Q3xCdVDoHuI40+eAUBX5joAuF7R5TVeffTp08LmiS8ArzW3TwfEVba4414xA8fJbSx1zxfc4vibQGKkdmz6iuTy9ITd3C3dxhpxjSq5bIDOW84vz450mLDuUbbmjUFf0dY8kUvZAVJE9ixiaK3J1xVS1XHmjMP0G5gj5Wups332XbVjY7q22+I5Md9gxN04yuSWjD03Ve88zt/rnETEgo6cRfTKmNCi507NdEzEnwXGuPr7QLSnx1znS505dEjNVBgGp1pmR629kvgmNe3/L987uEtm8qe7oZH2qXbpI5XRjRq9VvdW30FSONybQsKlmliMTlsrLk4r3Jdrb4h+q+wu93TKecEZGwuBvN8BTPJocc8IpI+0glVMWdjs09YZo8oJTPf2EWKPkvnyjOkmFEzyeccIJL3j2no4rJs64uDWXzd4+55zR5vQ/nWIZ3+aMV+t3/971V2Xa1LM4nqyfnu88xUf/w61f8HjrvuzoLSCbs7Bq77biioipcHGHm1q4h3h/AQAA//8DAPS3T1EAAAMAAAAAAAD/zgAyAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+}
+.d2-472042411 .text-italic {
+	font-family: "d2-472042411-font-italic";
+}
+@font-face {
+	font-family: d2-472042411-font-italic;
+	src: url("data:application/font-woff;base64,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");
+}]]></style><style type="text/css"><![CDATA[.shape {
+  shape-rendering: geometricPrecision;
+  stroke-linejoin: round;
+}
+.connection {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.blend {
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+}
+
+		.d2-472042411 .fill-N1{fill:#0A0F25;}
+		.d2-472042411 .fill-N2{fill:#676C7E;}
+		.d2-472042411 .fill-N5{fill:#DEE1EB;}
+		.d2-472042411 .fill-N7{fill:#FFFFFF;}
+		.d2-472042411 .fill-B1{fill:#0D32B2;}
+		.d2-472042411 .fill-B3{fill:#E3E9FD;}
+		.d2-472042411 .fill-B4{fill:#E3E9FD;}
+		.d2-472042411 .fill-B5{fill:#EDF0FD;}
+		.d2-472042411 .fill-B6{fill:#F7F8FE;}
+		.d2-472042411 .fill-AA5{fill:#F7F8FE;}
+		.d2-472042411 .stroke-B1{stroke:#0D32B2;}
+		.d2-472042411 .stroke-B2{stroke:#0D32B2;}.appendix text.text{fill:#0A0F25}.md{--color-fg-default:#0A0F25;--color-fg-muted:#676C7E;--color-fg-subtle:#9499AB;--color-canvas-default:#FFFFFF;--color-canvas-subtle:#EEF1F8;--color-border-default:#0D32B2;--color-border-muted:#0D32B2;--color-neutral-muted:#EEF1F8;--color-accent-fg:#0D32B2;--color-accent-emphasis:#0D32B2;--color-attention-subtle:#676C7E;--color-danger-fg:red;}.light-code{display: block}.dark-code{display: none}@media screen and (prefers-color-scheme:dark){
+		.d2-472042411 .fill-N1{fill:#CDD6F4;}
+		.d2-472042411 .fill-N2{fill:#BAC2DE;}
+		.d2-472042411 .fill-N5{fill:#45475A;}
+		.d2-472042411 .fill-N7{fill:#1E1E2E;}
+		.d2-472042411 .fill-B1{fill:#CBA6f7;}
+		.d2-472042411 .fill-B3{fill:#6C7086;}
+		.d2-472042411 .fill-B4{fill:#585B70;}
+		.d2-472042411 .fill-B5{fill:#45475A;}
+		.d2-472042411 .fill-B6{fill:#313244;}
+		.d2-472042411 .fill-AA5{fill:#313244;}
+		.d2-472042411 .stroke-B1{stroke:#CBA6f7;}
+		.d2-472042411 .stroke-B2{stroke:#CBA6f7;}.appendix text.text{fill:#CDD6F4}.md{--color-fg-default:#CDD6F4;--color-fg-muted:#BAC2DE;--color-fg-subtle:#A6ADC8;--color-canvas-default:#1E1E2E;--color-canvas-subtle:#313244;--color-border-default:#CBA6f7;--color-border-muted:#CBA6f7;--color-neutral-muted:#313244;--color-accent-fg:#CBA6f7;--color-accent-emphasis:#CBA6f7;--color-attention-subtle:#BAC2DE;--color-danger-fg:red;}.light-code{display: none}.dark-code{display: block}}]]></style><a href="./system-overview.html" xlink:href="./system-overview.html"><g class="aG9zdHM= part"><g class="shape" ><rect x="12" y="81" width="120" height="80" rx="8" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="72" y="126.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">.NET hosts</text></g></a><g class="YXNwaXJl external"><g class="shape" ><rect x="322" y="12" width="170" height="66" rx="8" class=" stroke-B2 fill-B6" style="stroke-width:2;stroke-dasharray:8.000000,7.892511;" /></g><text x="407" y="50.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Aspire dashboard</text></g><a href="./kafka.html" xlink:href="./kafka.html"><g class="a2Fma2E="><g class="shape" ><path d="M 1544 115 H 1633 C 1657 115 1657 145 1657 148 C 1657 151 1657 181 1633 181 H 1544 C 1520 181 1520 151 1520 148 C 1520 145 1520 115 1544 115 Z" class=" stroke-B1 fill-N5" style="stroke-width:2;" /><path d="M 1633 115 C 1609 115 1609 145 1609 148 C 1609 151 1609 181 1633 181" class=" stroke-B1 fill-N5" style="stroke-width:2;" /></g><text x="1576.5" y="153.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Kafka</text></g></a><g class="bGd0bQ=="><g class="shape" ><rect x="322" y="98" width="918" height="259" rx="12" class=" stroke-B1 fill-B4" style="stroke-width:2;" /></g><text x="781" y="131" class="text fill-N1" style="text-anchor:middle;font-size:28px">grafana/otel-lgtm</text></g><g class="b3BlcmF0b3I="><g class="shape" ><path d="M 1601 268 H 1520 V 267 C 1520 256 1529 246 1543 241 C 1535 237 1531 230 1531 223 C 1531 212 1544 202 1560 202 C 1576 202 1590 212 1590 223 C 1590 230 1585 236 1578 240 C 1592 245 1601 255 1601 266 V 267 H 1601 Z" class=" stroke-B1 fill-B3" style="stroke-width:2;" /></g><text x="1560.5" y="289" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Operator</text></g><g class="bGd0bS5jb2xsZWN0b3I= part"><g class="shape" ><rect x="372" y="158" width="111" height="80" rx="8" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="427.5" y="203.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Collector</text></g><g class="bGd0bS5wcm9tZXRoZXVz"><g class="shape" ><path d="M 682 213 C 682 189 741 189 748 189 C 754 189 813 189 813 213 V 283 C 813 307 754 307 748 307 C 741 307 682 307 682 283 V 213 Z" class=" stroke-B1 fill-AA5" style="stroke-width:2;" /><path d="M 682 213 C 682 237 741 237 748 237 C 754 237 813 237 813 213" class=" stroke-B1 fill-AA5" style="stroke-width:2;" /></g><text x="747.5" y="265.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Prometheus</text></g><g class="bGd0bS5ncmFmYW5h part"><g class="shape" ><rect x="1088" y="215" width="102" height="66" rx="8" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="1139" y="253.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Grafana</text></g><g class="bGd0bS4oY29sbGVjdG9yIC0mZ3Q7IHByb21ldGhldXMpWzBd"><marker id="mk-d2-472042411-3488378134" markerWidth="10" markerHeight="12" refX="7" refY="6" viewBox="0 0 10 12" orient="auto" markerUnits="userSpaceOnUse"> <polygon points="0,0 10,6 0,12" class="connection fill-B1" stroke-width="2" /> </marker><path d="M 484.999997 211.329646 L 678.000006 211.006693" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-472042411-3488378134)" mask="url(#d2-472042411)" /><text x="582.5" y="217" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">metrics</text></g><g class="bGd0bS4ocHJvbWV0aGV1cyAtJmd0OyBncmFmYW5hKVswXQ=="><path d="M 815 248 L 1084 248" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-472042411-3488378134)" mask="url(#d2-472042411)" /><text x="950.5" y="254" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">dashboard, lag alert</text></g><g class="KGhvc3RzIC0mZ3Q7IGFzcGlyZSlbMF0="><path d="M 134 108.166 L 162 108.166 S 172 108.166 172 98.166 L 172 55 S 172 45 182 45 L 318 45" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-472042411-3488378134)" mask="url(#d2-472042411)" /><text x="195.5" y="51" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">OTLP</text></g><g class="KGhvc3RzIC0mZ3Q7IGxndG0uY29sbGVjdG9yKVswXQ=="><path d="M 134 134.832993 L 162 134.832993 S 172 134.832993 172 144.832993 L 172 188 S 172 198 182 198 L 368 198" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-472042411-3488378134)" mask="url(#d2-472042411)" /><text x="220.5" y="204" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">OTLP</text></g><g class="KGxndG0uY29sbGVjdG9yIC0mZ3Q7IGthZmthKVswXQ=="><path d="M 485 184.666 L 513 184.666 S 523 184.666 523 174.666 L 523 158 S 523 148 533 148 L 1516 148" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-472042411-3488378134)" mask="url(#d2-472042411)" /><text x="983.5" y="154" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">consumer group lag</text></g><g class="KGxndG0uZ3JhZmFuYSAtJmd0OyBvcGVyYXRvcilbMF0="><path d="M 1192 248 L 1526 248" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-472042411-3488378134)" mask="url(#d2-472042411)" /><text x="1360.5" y="254" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">Sentra consumer lag</text></g><g transform="translate(116 65)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-472042411-NBXXG5DT)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-472042411-NBXXG5DT">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><g transform="translate(1617 99)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-472042411-NNQWM23B)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-472042411-NNQWM23B">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><mask id="d2-472042411" maskUnits="userSpaceOnUse" x="-19" y="-19" width="1724" height="407">
+<rect x="-19" y="-19" width="1724" height="407" fill="white"></rect>
+<rect x="556" y="201" width="53" height="21" fill="black"></rect>
+<rect x="881" y="238" width="139" height="21" fill="black"></rect>
+<rect x="176" y="35" width="39" height="21" fill="black"></rect>
+<rect x="201" y="188" width="39" height="21" fill="black"></rect>
+<rect x="916" y="138" width="135" height="21" fill="black"></rect>
+<rect x="1291" y="238" width="139" height="21" fill="black"></rect>
+</mask></svg></svg>
+<figcaption>Figure 1. Hosts send telemetry; the collector reads the lag from Kafka; Grafana draws and alerts.</figcaption>
+</figure>
+
+<p>Everything is set up by the AppHost from the folder <code>observability/</code>:</p>
+<div class="table"><table>
+  <tr><th>File</th><th>What it sets up</th></tr>
+  <tr><td><code>otelcol-kafka.yaml</code></td><td>The collector's Kafka receiver, added to the image's own collector config</td></tr>
+  <tr><td><code>grafana/dashboards/sentra-pipeline.json</code></td><td>The pipeline dashboard</td></tr>
+  <tr><td><code>grafana/provisioning/dashboards/sentra.yaml</code></td><td>Tells Grafana to load the dashboards folder</td></tr>
+  <tr><td><code>grafana/provisioning/alerting/sentra.yaml</code></td><td>The consumer lag alert rule</td></tr>
+</table></div>
+<p>A host sends to Grafana when <code>Telemetry:GrafanaOtlpEndpoint</code> is set; the AppHost sets it for each host. Without it, as in Azure, the host sends only to the collector named by <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>. Metrics go to Grafana every 5 seconds, not the exporter's default of once a minute: the panels take rates over one minute, which need two samples or more in it.</p>
+
+<h2>Technology behind the scenes</h2>
+<div class="table"><table>
+  <tr><th>Technology</th><th>What it is</th><th>Why it is used here</th></tr>
+  <tr><td><code>grafana/otel-lgtm</code> 0.42.0</td><td>Grafana, Prometheus, Tempo, Loki and an OpenTelemetry Collector in one image</td><td>One container instead of five (ADR 0008); pinned because the files rely on its layout</td></tr>
+  <tr><td>OpenTelemetry Collector <code>kafka_metrics</code> receiver</td><td>Reads consumer group offsets and partition ends from Kafka</td><td>Lag known even when the worker is down (ADR 0023)</td></tr>
+  <tr><td>Grafana provisioning</td><td>Dashboards and alert rules loaded from files at start</td><td>Reviewed and versioned like code, never clicked together</td></tr>
+  <tr><td><code>System.Diagnostics.Metrics</code> histogram</td><td>.NET's built-in metrics API</td><td>The triage duration, with the tenant, the verdict and who decided as labels</td></tr>
+  <tr><td>Wolverine's meter</td><td>Counters and timings Wolverine records per message type</td><td>Throughput per host without code of our own</td></tr>
+</table></div>
+
+<h2>When things go wrong</h2>
+<ul>
+  <li><b>A worker is stopped while messages keep arriving:</b> its group's lag grows and the alert fires after 20 seconds above 20 messages.</li>
+  <li><b>A new consumer group:</b> lag is known only on partitions the group has read once, so right after a first start it reads low (ADR 0023).</li>
+  <li><b>The Grafana container is not running:</b> the hosts drop what they cannot send; the Aspire dashboard still gets everything.</li>
+  <li><b>A dashboard was changed in the UI:</b> the change is lost at the next start; change the file instead.</li>
+</ul>
+</main>
+</div>
+
+<script type="module">
+  // Contents: one link per section heading, with the section in view highlighted.
+  const toc = document.querySelector('.toc');
+  const links = new Map();
+  for (const h of document.querySelectorAll('main h2')) {
+    h.id ||= h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.textContent = h.textContent;
+    toc.append(a);
+    links.set(h, a);
+  }
+  const spy = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      for (const a of links.values()) a.classList.remove('active');
+      links.get(e.target).classList.add('active');
+    }
+  }, { rootMargin: '0px 0px -75% 0px' });
+  for (const h of links.keys()) spy.observe(h);
+
+  for (const figure of document.querySelectorAll('figure.diagram')) {
+    const svg = figure.querySelector('svg');
+    if (svg) mountViewer(figure, svg);
+  }
+
+  // Wraps an SVG in a viewer: pan (drag, arrow keys), zoom (wheel, pinch, buttons, + and -), fit (0, double-click), expand (f, Esc).
+  // A click without dragging goes through to the diagram, so linked shapes open their page.
+  function mountViewer(figure, svg) {
+    const box = svg.viewBox && svg.viewBox.baseVal;
+    const w = box && box.width ? box.width : svg.getBoundingClientRect().width;
+    const h = box && box.height ? box.height : svg.getBoundingClientRect().height;
+    svg.removeAttribute('style');
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+
+    const view = document.createElement('div');
+    view.className = 'diagram-view';
+    view.tabIndex = 0;
+    view.setAttribute('role', 'group');
+    view.setAttribute('aria-label', 'Diagram. Drag to pan, scroll to zoom, plus and minus to zoom, zero to fit, F to expand.');
+    const stage = document.createElement('div');
+    stage.className = 'diagram-stage';
+    svg.replaceWith(view);
+    stage.append(svg);
+
+    const tools = document.createElement('div');
+    tools.className = 'diagram-tools';
+    const button = (label, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.title = title; b.setAttribute('aria-label', title);
+      b.addEventListener('click', fn);
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('dblclick', e => e.stopPropagation());
+      tools.append(b);
+      return b;
+    };
+    const hint = document.createElement('div');
+    hint.className = 'diagram-hint';
+    hint.textContent = svg.querySelector('a') ? 'click a part to open it · drag to pan · scroll to zoom' : 'drag to pan · scroll to zoom';
+    view.append(stage, tools, hint);
+    // The frame takes the diagram's shape, so a tall diagram is not shrunk into a short box.
+    const ideal = h * Math.min(1, (view.clientWidth - 48) / w) + 110;
+    view.style.setProperty('--frame-height', Math.round(Math.min(Math.max(ideal, 340), 860)) + 'px');
+
+    const MIN = 0.1, MAX = 8;
+    let scale = 1, x = 0, y = 0;
+    const apply = () => { stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
+    const zoomAt = (cx, cy, factor) => {
+      const next = Math.min(MAX, Math.max(MIN, scale * factor));
+      x = cx - (cx - x) * (next / scale);
+      y = cy - (cy - y) * (next / scale);
+      scale = next;
+      apply();
+    };
+    const centre = () => [view.clientWidth / 2, view.clientHeight / 2];
+    const fit = () => {
+      scale = Math.min(view.clientWidth / w, view.clientHeight / h, 1.5) * 0.92;
+      x = (view.clientWidth - w * scale) / 2;
+      y = (view.clientHeight - h * scale) / 2;
+      apply();
+    };
+    const setFull = on => {
+      figure.classList.toggle('is-full', on);
+      full.textContent = on ? 'Close' : 'Expand';
+      document.documentElement.style.overflow = on ? 'hidden' : '';
+      if (on) view.focus();
+    };
+
+    button('−', 'Zoom out', () => zoomAt(...centre(), 0.8));
+    button('+', 'Zoom in', () => zoomAt(...centre(), 1.25));
+    button('Fit', 'Fit to view', fit);
+    const full = button('Expand', 'Expand to full window', () => setFull(!figure.classList.contains('is-full')));
+
+    view.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = view.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
+
+    const pointers = new Map();
+    let pinch = 0, start = [0, 0], moved = false;
+    view.addEventListener('pointerdown', e => {
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      start = [e.clientX, e.clientY];
+      moved = false;
+    });
+    view.addEventListener('pointermove', e => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      if (!moved && pointers.size === 1 && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) return;
+      if (!moved) { moved = true; view.setPointerCapture(e.pointerId); view.classList.add('dragging'); }
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pointers.size === 1) {
+        x += e.clientX - prev[0]; y += e.clientY - prev[1]; apply();
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const r = view.getBoundingClientRect();
+        if (pinch) zoomAt((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top, dist / pinch);
+        pinch = dist;
+      }
+    });
+    const release = e => {
+      pointers.delete(e.pointerId);
+      pinch = 0;
+      if (!pointers.size) view.classList.remove('dragging');
+    };
+    view.addEventListener('pointerup', release);
+    view.addEventListener('pointercancel', release);
+    view.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
+    view.addEventListener('dblclick', e => { if (!e.target.closest('a')) fit(); });
+
+    view.addEventListener('keydown', e => {
+      const step = 60;
+      const keys = {
+        '+': () => zoomAt(...centre(), 1.25), '=': () => zoomAt(...centre(), 1.25),
+        '-': () => zoomAt(...centre(), 0.8), '0': fit,
+        f: () => setFull(!figure.classList.contains('is-full')),
+        Escape: () => setFull(false),
+        ArrowLeft: () => { x += step; apply(); }, ArrowRight: () => { x -= step; apply(); },
+        ArrowUp: () => { y += step; apply(); }, ArrowDown: () => { y -= step; apply(); },
+      };
+      if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+    });
+
+    new ResizeObserver(fit).observe(view);
+    fit();
+  }
+</script>
+</body>
+</html>

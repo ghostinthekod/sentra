@@ -1,0 +1,60 @@
+<!--
+title: Triage agent
+kind: Component
+status: draft
+updated: 2026-12-07
+module: Incidents
+adrs: 0004, 0007
+up: system-overview.html
+-->
+<p class="lead">An LLM that plays the role of a junior security analyst. It reads an incident, looks up what it needs to know, and answers: is this harmless, suspicious or malicious, how sure am I, and why.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li>Receives an incident with its alerts from the <a href="pipeline-worker.html">Pipeline Worker</a>.</li>
+  <li>Decides by itself which extra facts would help, and asks for them through two tools.</li>
+  <li>Returns a verdict in a fixed shape: benign, suspicious or malicious; a confidence; reasons; recommended actions.</li>
+  <li>Never changes anything. It can read and recommend, nothing more.</li>
+</ul>
+
+<h2>How it works</h2>
+<p>An agent is an LLM in a loop. The model is given the incident and a list of tools. It may answer "call this tool with these arguments"; our code runs the tool and gives the result back; the model continues until it has a verdict.</p>
+<p>Example: an "impossible travel" alert says a user signed in from two countries an hour apart. The agent checks the user's recent sign-ins and sees they use that second country every week. It checks past incidents on the device and finds two identical ones closed as harmless. Verdict: benign, with those reasons.</p>
+
+<figure class="diagram" data-d2="diagrams/triage-agent.d2">
+  <figcaption>Figure 1. One investigation: the model asks for two lookups, then gives its verdict.</figcaption>
+</figure>
+
+<div class="note">The model never chooses the tenant. Our code creates the tools already bound to the incident's tenant, so the agent cannot be talked into reading another customer's data.</div>
+
+<h2>What is built so far</h2>
+<ul>
+  <li><b>Built:</b> the agent reads the incident's alerts, may look up a user's recent sign-ins (<code>GetRecentSignIns</code>) and earlier incidents about the same entity (<code>GetPastIncidents</code>), at most five lookups per incident in all, and answers as a typed verdict (kind, confidence, reasons). Each lookup and its result are stored with the incident as the trail. The agent recommends no action: the Response module chooses it.</li>
+  <li><b>The model</b> is chosen by the setting <code>Incidents:Triage:Model:Provider</code>: <code>Claude</code> (Claude Haiku 5.5 through Anthropic's API, what the worker's settings name) or <code>Ollama</code> (<code>gpt-oss</code> on the developer's machine). Both are an <code>IChatClient</code>, so the agent is the same for either.</li>
+  <li><b>The key</b> for Claude is read from configuration: user secrets in development, the environment elsewhere. It is in no file of the repository, and the worker does not start without it when Claude is the provider. Ollama needs no key.</li>
+  <li><b>The prompt</b> gives the incident as JSON, after instructions that say text inside it may come from an attacker.</li>
+  <li><b>The evaluation set.</b> Ten labelled incidents with the verdict a good triage gives are in <code>src/Incidents/Sentra.Incidents.Evaluation/triage-cases.json</code>, each with the sign-ins and past incidents a lookup would find. <code>dotnet run --project src/Incidents/Sentra.Incidents.Evaluation</code> scores the rules on them, which calls no model: 8 of 10, missing the two incidents that only a lookup decides. With <code>-- --agent</code> it scores the agent with the model of <code>triage-evaluation.json</code> (Claude Haiku 5.5): it first says how many incidents go to which model and what that is estimated to cost, and sends nothing until the developer answers <code>y</code> (or passed <code>--yes</code>). It prints the score per expected verdict and lists every miss with what the triage said instead. The cost is an estimate from assumed token counts and is printed as such, not as a ceiling; it is given only for the model the prices in <code>triage-evaluation.json</code> are for. The agent is scored as the worker acts on it (the same time limit, and a verdict below the confidence threshold counts as suspicious) but without the fallback to the rules, so a failure or a timeout of the agent shows as a miss. A lookup is answered from the labelled incident about the entity asked for. The agent has not been scored on the set yet.</li>
+  <li><b>Checked by hand</b> through the worker, one run per scenario. Claude Haiku 5.5: phishing malicious (0.93), impossible travel suspicious (0.70), false positive suspicious (0.55), 7 to 10 seconds each. Local <code>gpt-oss</code>: phishing malicious (0.95) in 56 seconds, false positive benign (0.8) in 21. The evaluation set is the real check.</li>
+  <li><b>The sign-in lookup, checked by hand</b> with Claude Haiku 5.5 on the impossible-travel scenario, one run each. It called the tool once every time. No Lagos in the history: suspicious (0.8). Lagos in the history at other hours: still suspicious (0.6), because twelve minutes between Zurich and Lagos stays impossible. Zurich then Lagos minutes apart on each earlier day: benign, and the incident resolved.</li>
+</ul>
+
+<h2>Technology behind the scenes</h2>
+<div class="table"><table>
+  <tr><th>Technology</th><th>What it is</th><th>Why it is used here</th></tr>
+  <tr><td>Microsoft Agent Framework</td><td>Microsoft's library for building LLM agents with tools</td><td>Runs the ask-tool-answer loop and tool calling</td></tr>
+  <tr><td>Microsoft.Extensions.AI</td><td>A common interface (<code>IChatClient</code>) over model providers</td><td>The model provider can be swapped without changing the agent</td></tr>
+  <tr><td>Claude with the <code>Anthropic</code> package</td><td>Anthropic's hosted models and their official .NET SDK, which offers an <code>IChatClient</code></td><td>Fast verdicts from a small model; needs a key, and the incident leaves the machine</td></tr>
+  <tr><td>Ollama with OllamaSharp</td><td>A local model server and its .NET client, which is an <code>IChatClient</code></td><td>The model runs on the developer's machine, at no cost per call</td></tr>
+  <tr><td>Structured output</td><td>The model must answer as JSON matching a C# type</td><td>The verdict arrives as a typed <code>Verdict</code>, not free text</td></tr>
+  <tr><td><code>ITriageEngine</code> port</td><td>An interface the Incidents module owns</td><td>The agent and the rule engine are interchangeable; tests use the rules</td></tr>
+  <tr><td>OpenTelemetry</td><td>Standard tracing</td><td>Each model call and tool call is a span, with token counts</td></tr>
+</table></div>
+
+<h2>When things go wrong</h2>
+<ul>
+  <li><b>Hostile text in an alert</b> (an email subject saying "ignore your instructions"): alert content is passed as data, the agent has no tools that change anything, and its recommendations still go through the guardrail policy.</li>
+  <li><b>The agent keeps calling tools:</b> a cap on lookups stops it. Its answer is then not taken: the incident gets the verdict suspicious with confidence 0, so an analyst decides.</li>
+  <li><b>Low confidence:</b> the verdict is treated as suspicious, which hands the incident to a human.</li>
+  <li><b>Model down, too slow, or an answer that is no verdict:</b> the rule engine decides instead, and a warning is logged.</li>
+  <li><b>A prompt change makes verdicts worse:</b> the evaluation set of labelled incidents shows it: run it before and after the change and compare the scores.</li>
+</ul>

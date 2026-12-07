@@ -1,0 +1,29 @@
+direction: right
+classes: {
+  part: {style: {border-radius: 8; shadow: true}}
+}
+web: Sentra.Web {
+  screen: Approvals screen\ncountdown, approve, reject {class: part}
+}
+api: Analyst API {
+  list: GET response-actions {class: part}
+  decide: POST approve / reject {class: part}
+  hub: Approvals hub {class: part}
+  handlers: ResponseActionHeldHandler\nResponseActionExpiredHandler {class: part}
+  announcer: HeldActionAnnouncer {class: part}
+}
+db: analyst.held_response_actions {shape: cylinder}
+topic: sentra.responses {shape: queue}
+worker: Response Worker {class: part; link: ./response-worker.html}
+
+web.screen -> api.list: load
+web.screen -> api.decide: decision
+web.screen <- api.hub: held, decided, expired
+worker -> topic: held (with deadline), expired
+topic -> api.handlers
+api.handlers -> db
+api.decide -> db
+api.list -> db
+api.handlers -> api.announcer: after commit
+api.decide -> api.announcer: after commit
+api.announcer -> api.hub

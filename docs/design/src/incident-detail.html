@@ -1,0 +1,86 @@
+<!--
+title: Incident detail with the agent's trail
+kind: Design document
+status: accepted
+updated: 2026-12-07
+module: Incidents, Analyst, Web
+adrs: 0001, 0002, 0004, 0007, 0014, 0018, 0020
+up: web-app.html
+-->
+<p class="lead">Opening an incident in the web app shows its alerts in time order, the verdict with confidence and reasons, each lookup the triage agent made with what it asked and what came back, and whether the rules decided in the agent's place. The Pipeline Worker says more on <code>sentra.incidents</code>, and the Analyst module keeps what the page shows. The trade-off: a second copy of alerts and trail in the <code>analyst</code> schema, and a larger triage fact, in exchange for one API and no call between modules.</p>
+
+<h2>Context</h2>
+<p>Ticket 23 lists incidents; ticket 24 opens one. The alerts, reasons and trail live in the Incidents module, whose host answers no queries over HTTP (its only endpoints serve an operator its dead letters, ADR 0026). ADR 0020 decides that the Analyst module keeps the detail from richer facts, as it keeps the list (ADR 0018).</p>
+
+<h2>Goals and non-goals</h2>
+<ul>
+  <li>The detail shows the incident's alerts, oldest first, with title, severity and time.</li>
+  <li>The verdict shows its confidence and every reason.</li>
+  <li>Each lookup of the trail shows the tool, what was asked and what came back, in the order made.</li>
+  <li>An incident the rules decided says so.</li>
+  <li>An open detail page shows a new alert or a new verdict without a reload.</li>
+</ul>
+<p>Not in this step:</p>
+<ul>
+  <li>The escalation's notes or the response actions of the incident on this page (tickets 25 and later).</li>
+  <li>Earlier verdicts: an incident triaged again shows its latest verdict and trail only, as the Incidents module keeps them.</li>
+  <li>Pretty-printing of what a lookup returned: it is shown as the text the agent saw.</li>
+</ul>
+
+<h2>Structure</h2>
+<figure class="diagram" data-d2="diagrams/incident-detail-structure.d2">
+  <figcaption>Figure 1. Who tells, who keeps and who shows the detail.</figcaption>
+</figure>
+<div class="table"><table>
+  <tr><th>Project</th><th>New in it</th></tr>
+  <tr><td>Sentra.Contracts</td><td>the fact <code>AlertJoinedIncident</code>; on <code>IncidentTriaged</code> the trail (<code>Lookup</code>: tool, input, result) and who decided (<code>agent</code> or <code>rules</code>)</td></tr>
+  <tr><td>Sentra.Incidents.Domain</td><td><code>AlertJoinedIncident</code> also for the first alert; who decided (<code>TriageDecider</code>) on the incident. The domain events name what happened; the alert's content, the trail and who decided stay on the incident</td></tr>
+  <tr><td>Sentra.Incidents.Application</td><td><code>TriageOutcome</code> names who decided; the translation of the two facts, which reads the alert, the trail and who decided from the incident as of the change</td></tr>
+  <tr><td>Sentra.Incidents.Infrastructure</td><td>the column for who decided; the publisher of <code>AlertJoinedIncident</code></td></tr>
+  <tr><td>Sentra.Analyst.Domain</td><td>on <code>Incident</code>: its alerts, the verdict's reasons, the trail and who decided</td></tr>
+  <tr><td>Sentra.Analyst.Application</td><td><code>IncidentFactsHandler</code> (the former <code>IncidentListHandler</code>, now also for <code>AlertJoinedIncident</code>), the query port <code>IIncidentDetail</code> and <code>IncidentDetail</code></td></tr>
+  <tr><td>Sentra.Analyst.Infrastructure</td><td>the table <code>incident_alerts</code>, the columns for reasons, trail and who decided, the detail query</td></tr>
+  <tr><td>Sentra.Analyst.Host</td><td><code>GET /tenants/{tenantId}/incidents/{incidentId}</code></td></tr>
+  <tr><td>Sentra.Web</td><td>the detail screen, reached from a row of the list</td></tr>
+</table></div>
+
+<h2>Behaviour</h2>
+<figure class="diagram" data-d2="diagrams/incident-detail-flow.d2">
+  <figcaption>Figure 2. From the facts to the page.</figcaption>
+</figure>
+<ul>
+  <li><b>Alerts.</b> The Pipeline Worker publishes <code>AlertJoinedIncident</code> for every alert of an incident, the first right after <code>IncidentOpened</code>. The Analyst module adds the alert to its incident. An alert it already has, by alert id, is not added again.</li>
+  <li><b>Verdict.</b> <code>IncidentTriaged</code> replaces the incident's verdict, reasons, trail and who decided as a whole. A triage fact with the time of the one already recorded changes nothing.</li>
+  <li><b>Who decided.</b> The triage engine that produced the outcome names itself: the agent, or the rules. The rules decide when the agent fails, answers badly or takes too long (ADR 0004), or when the worker runs on rules alone.</li>
+  <li><b>An older message.</b> A triage fact written before this step has no trail and no word on who decided. It reads as an empty trail and "not known", and the page says nothing about who decided.</li>
+  <li><b>Facts never seen.</b> An incident first heard of through a later fact is created from that fact, as for the list. It then lacks the alerts or the trail that were told before; the page shows what there is.</li>
+  <li><b>Order and duplicates.</b> The facts of one incident share the entity's key, so they arrive in order; the durable inbox and the checks above make a repeat harmless (ADR 0002).</li>
+  <li><b>Reading.</b> The endpoint answers 404 for an incident the tenant does not have. The state and outcome are put together as in the list.</li>
+  <li><b>Live.</b> Every stored change is pushed under the name of the fact that made it, as before. The detail page loads again when the pushed incident is the one it shows.</li>
+  <li><b>One tenant.</b> The handler enters the tenant on the fact, the endpoint the tenant in the address; <code>incident_alerts</code> is reached only through its incident, which has the tenant filter (ADR 0007).</li>
+</ul>
+
+<h2>Domain model</h2>
+<p><b>Incident</b> (Incidents module): unchanged in what it decides. It now remembers who decided its latest verdict, and announces every alert it takes in.</p>
+<p><b>Incident</b> (Analyst module): the module's own record, which decides nothing (ADR 0014). It gains its alerts (id, title, severity, time), and with the verdict its reasons, trail and who decided. Invariants: an alert is held once; a verdict has a confidence from 0 to 1.</p>
+
+<h2>Messages</h2>
+<div class="table"><table>
+  <tr><th>Message</th><th>Topic</th><th>Key</th><th>Publisher</th><th>Consumers</th></tr>
+  <tr><td>AlertJoinedIncident (new)</td><td>sentra.incidents</td><td>tenant:kind:entity</td><td>Pipeline Worker</td><td>Analyst API, <code>IncidentFactsHandler</code></td></tr>
+  <tr><td>IncidentTriaged (trail and who decided added)</td><td>sentra.incidents</td><td>tenant:kind:entity</td><td>Pipeline Worker</td><td>Analyst API, <code>IncidentFactsHandler</code></td></tr>
+</table></div>
+
+<h2>Alternatives considered</h2>
+<ul>
+  <li><b>The Pipeline Worker serves the detail over HTTP.</b> For: no copy, no larger message. Against: a third API for the web app and for sign-in (ADR 0020).</li>
+  <li><b>The Analyst API reads the Incidents schema.</b> For: least code. Against: breaks schema ownership (ADR 0020).</li>
+  <li><b>A separate trail fact, not on <code>IncidentTriaged</code>.</b> For: the triage fact stays small for consumers that do not want the trail. Against: verdict and trail belong to one triage and would have to be matched up again by the consumer.</li>
+</ul>
+
+<h2>Risks and open questions</h2>
+<ul>
+  <li>Checked: a triage fact whose lookup returned the most sign-ins a lookup gives (20) stays under 20 KB, which a test asserts. At the 20 lookups the settings allow at most, that is still well under Kafka's 1 MB. A tool whose results grow larger needs measuring again.</li>
+  <li>The trail can hold what a lookup returned about a tenant's users, such as sign-in places. It is stored a second time in the <code>analyst</code> schema and shown to whoever opens the page and holds the tenant's role (<a href="./sign-in.html">sign-in</a>).</li>
+  <li>The glossary has no words yet for the trail, a lookup and who decided. Only the user edits <code>CLAUDE.md</code>.</li>
+</ul>

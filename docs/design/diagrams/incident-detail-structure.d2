@@ -1,0 +1,24 @@
+direction: down
+classes: {
+  part: {style: {border-radius: 8; shadow: true}}
+}
+web: Sentra.Web\nincident detail {class: part; link: ./web-app.html}
+pipeline: Pipeline Worker {class: part; link: ./pipeline-worker.html}
+topic: sentra.incidents {shape: queue}
+api: Analyst API {
+  detail: GET incident {class: part}
+  hub: Incidents hub {class: part}
+  handler: IncidentFactsHandler {class: part}
+}
+db: analyst schema {
+  incidents: incidents {shape: sql_table; id: uuid; reasons: jsonb; trail: jsonb; decided_by: text}
+  alerts: incident_alerts {shape: sql_table; incident_id: uuid; alert_id: uuid; title: text}
+}
+
+pipeline -> topic: AlertJoinedIncident,\nIncidentTriaged with trail
+topic -> api.handler
+api.handler -> db: save
+api.handler -> api.hub: push
+api.detail -> db: read
+web -> api.detail: open an incident
+web <- api.hub: incident facts

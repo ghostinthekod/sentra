@@ -1,0 +1,19 @@
+shape: sequence_diagram
+worker: Pipeline Worker
+agent: Triage agent
+llm: LLM model
+signins: Sign-in history
+past: Past incidents
+
+worker -> agent: incident with its alerts
+agent -> llm: instructions, alerts, tool list
+llm -> agent: call GetRecentSignIns
+agent -> signins: query (tenant fixed by code)
+signins -> agent: last sign-ins
+agent -> llm: tool result
+llm -> agent: call GetPastIncidents
+agent -> past: query (tenant fixed by code)
+past -> agent: earlier incidents
+agent -> llm: tool result
+llm -> agent: verdict, confidence, reasons
+agent -> worker: typed Verdict

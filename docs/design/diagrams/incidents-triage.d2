@@ -1,0 +1,28 @@
+shape: sequence_diagram
+alerts: AlertReceivedHandler
+queue: scheduled messages
+triage: TriageIncidentHandler
+incident: Incident
+engine: FallbackTriageEngine
+agent: AgentTriageEngine
+history: ISignInHistory
+past: IIncidentHistory
+rules: RuleBasedTriageEngine
+out: sentra.incidents
+
+alerts -> queue: TriageIncident (alert count), after the settle delay
+queue -> triage: TriageIncident
+triage -> incident: is triage of this many alerts still due?
+incident -> triage: yes, or stale
+triage -> engine: judge the incident
+engine -> agent: judge, within the agent timeout
+agent -> history: recent sign-ins of a user, at most MaxLookups times
+history -> agent: sign-ins before the incident's first alert
+agent -> past: earlier incidents about the entity, within the same cap
+past -> agent: incidents that opened before this one, with their verdicts
+agent -> engine: verdict and trail (left to an analyst when a lookup was refused), or an error
+engine -> rules: judge, when the agent gave no usable verdict
+rules -> engine: verdict
+engine -> triage: verdict (suspicious when the agent was unsure) and trail
+triage -> incident: record the verdict and its trail
+triage -> out: IncidentTriaged, IncidentAutoResolved when benign

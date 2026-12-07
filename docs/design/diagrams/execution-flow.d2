@@ -1,0 +1,15 @@
+shape: sequence_diagram
+decide: Deciding handler
+db: PostgreSQL
+exec: Executing handler
+port: Executor
+topic: sentra.responses
+
+decide -> db: Approved + command
+db -> exec: ExecuteResponseAction
+exec -> db: load action
+exec -> port: execute (action id)
+port -> exec: carried out, or why not
+exec -> db: one transaction
+db -> topic: Executed or Failed
+db -> exec: retry, after a pause

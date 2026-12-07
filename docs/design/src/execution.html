@@ -1,0 +1,90 @@
+<!--
+title: Executing an approved response action
+kind: Design document
+status: accepted
+updated: 2026-12-07
+module: Response
+adrs: 0001, 0002, 0007, 0010, 0015, 0016, 0017
+up: response-worker.html
+-->
+<p class="lead">An approved response action is carried out by an executor behind a port, once, and every step of the action's life is written to an audit log. The worker sends itself a command when an action becomes approved, the executor is keyed by the action's id so a repeat changes nothing, and the action itself counts failed attempts and gives up after the last one. The trade-off: retries are the module's own delayed commands, not Wolverine's retry policy, so that "used up" is a state of the action and not of a message.</p>
+
+<h2>Context</h2>
+<p>Tickets 19 to 21 end with an action that is approved, blocked or expired. Nothing is done to the tenant's environment yet. Ticket 22 adds the doing, with a simulated executor; ticket 29 added Microsoft Graph for disabling a user (ADR 0025). ADR 0015 requires the executor to be idempotent, keyed by the action's identifier, and each transition to be written to the audit log. ADR 0001 forbids replaying <code>sentra.responses</code> into a live executor.</p>
+
+<h2>Goals and non-goals</h2>
+<ul>
+  <li>The executor sits behind a port. The simulated one records what it was asked to do.</li>
+  <li>An approved action is executed once, however often the command is delivered and whether the policy or an analyst approved it.</li>
+  <li>A failing executor is tried again after a pause. After the last attempt the action is marked failed and that is announced.</li>
+  <li>The audit log holds, per tenant and per action, each step: what happened, who or what did it, when, and the result. Entries are only ever added.</li>
+</ul>
+<p>Not in this step:</p>
+<ul>
+  <li>A real executor, added later through Microsoft Graph (ADR 0025), and telling an analyst about a failed action.</li>
+  <li>Reading the audit log from outside the store: no query port and no HTTP endpoint. A screen that shows it adds both.</li>
+  <li>Undoing an executed action.</li>
+</ul>
+
+<h2>Structure</h2>
+<div class="table"><table>
+  <tr><th>Project</th><th>New in it</th></tr>
+  <tr><td>Sentra.Contracts</td><td><code>ResponseActionExecuted</code>, <code>ResponseActionFailed</code></td></tr>
+  <tr><td>Sentra.Response.Domain</td><td><code>ResponseAction.RecordExecution</code> and <code>RecordFailedAttempt</code>, the statuses <code>Executed</code> and <code>Failed</code>, the attempt count and its limit, <code>ExecutionResult</code>, the events <code>ResponseActionExecuted</code>, <code>ExecutionAttemptFailed</code> and <code>ResponseActionFailed</code>, the analyst on the events of a decision, <code>AuditEntry</code></td></tr>
+  <tr><td>Sentra.Response.Application</td><td>the command <code>ExecuteResponseAction</code> and its handler, the ports <code>IResponseActionExecutor</code> (answering an <code>ExecutorAnswer</code>) and <code>IAuditLog</code>, the translation of events into audit entries (<code>AuditTranslation</code>) and into the worker's own commands (<code>CommandsForThisModule</code>), and <code>ResponseActionTransitions</code>, through which every handler commits</td></tr>
+  <tr><td>Sentra.Response.Infrastructure</td><td><code>SimulatedExecutor</code> with its table <code>simulated_executions</code>, the table <code>audit_entries</code> with the tenant filter, the publishers of the two new messages</td></tr>
+</table></div>
+<p>The two decisions behind this page are ADR 0016, retries as the module's own command counted by the action, and ADR 0017, the audit log written from domain events. No new project and no new dependency direction: the layers are those of the <a href="./response.html">Response module</a>.</p>
+
+<h2>Behaviour</h2>
+<figure class="diagram" data-d2="diagrams/execution-flow.d2">
+  <figcaption>Figure 1. From an approved action to its execution or failure. "One transaction" stores the outcome, its audit entry, the announcement and, after a failed attempt with attempts left, the command to try again.</figcaption>
+</figure>
+<ul>
+  <li><b>One way to commit.</b> Every handler commits through <code>ResponseActionTransitions</code>. From the action's domain events it derives the audit entries, the messages to other modules and the commands to the worker itself, and stores them with the action in one transaction. A handler cannot store a step and miss its audit entry or its command.</li>
+  <li><b>The trigger.</b> Whichever handler makes an action approved, <code>RequestResponseActionHandler</code> for the policy or <code>ApprovalDecidedHandler</code> for an analyst, raises <code>ResponseActionApproved</code>, and that event sends the command <code>ExecuteResponseAction</code> to the worker's own durable queue in the same transaction. The worker does not execute on reading <code>ResponseActionApproved</code> from Kafka: a consumer group that starts at the oldest message would then repeat real actions (ADR 0001).</li>
+  <li><b>Executing.</b> <code>ExecuteResponseActionHandler</code> loads the action. Only an approved one is executed; any other status means the command is a repeat and nothing happens. The handler calls the executor, records the outcome on the action and commits.</li>
+  <li><b>Once.</b> Two lines. The action leaves <code>Approved</code> when the outcome is recorded, so a redelivered command finds nothing to do. If the worker stops between the executor's call and the commit, the command comes again and the executor is called again with the same action id: the port's contract is that a second call with a known id changes nothing and answers as the first did. The simulated executor keeps one row per action id, written on a connection of its own, outside the handler's transaction, as a real environment would be changed.</li>
+  <li><b>A failed attempt.</b> A failure the executor reports is an expected outcome and a return value. The action counts it. With attempts left, the command is sent again after a pause that grows with each attempt (two seconds, then four); the action stays approved. After the last attempt (three) the action becomes <code>Failed</code> and <code>ResponseActionFailed</code> is announced.</li>
+  <li><b>An executor that throws.</b> A programming error or a lost connection is an exception: Wolverine retries the message and then sets it aside as a dead letter (ADR 0013). The action stays approved until an operator replays the command.</li>
+  <li><b>A race.</b> Two deliveries of the command at the same moment both call the executor, which is idempotent; the version column lets one save win, and the other is handled again and finds the action executed. The save that lost leaves no audit entry. With a failing executor, each of the two can count an attempt, so the limit is reached in fewer pauses; the limit and the single execution hold.</li>
+  <li><b>The audit log.</b> Every domain event of the action becomes one audit entry, added in the transaction that stores the transition: held, approved or blocked by the guardrail policy, approved or rejected by an analyst, expired by the approval time limit, executed or failed by the executor, and each failed attempt. An entry is never changed or deleted; the port offers adding only. The store numbers the entries, and that number is their order.</li>
+  <li><b>One tenant.</b> The command carries the tenant, the handler enters it before its first query, and <code>audit_entries</code> has the global query filter (ADR 0007).</li>
+</ul>
+
+<h2>Domain model</h2>
+<figure class="diagram" data-d2="diagrams/execution-domain.d2">
+  <figcaption>Figure 2. What the action gains, the audit entry and the executor port.</figcaption>
+</figure>
+<p><b>ResponseAction</b> gains two transitions and one count.</p>
+<ul>
+  <li><code>RecordExecution</code> moves it from <code>Approved</code> to <code>Executed</code> and raises <code>ResponseActionExecuted</code>.</li>
+  <li><code>RecordFailedAttempt</code> counts the attempt and raises <code>ExecutionAttemptFailed</code>; at the limit it moves the action to <code>Failed</code> and raises <code>ResponseActionFailed</code> with the last reason.</li>
+  <li>Both refuse, as a return value, an action that is not approved.</li>
+  <li><code>ResponseActionApproved</code> and <code>ResponseActionBlocked</code> name the analyst who decided, or nobody when the guardrail policy did. Who acted on the other events follows from the event: the approval time limit expires, the executor executes and fails.</li>
+</ul>
+<p><b>AuditEntry</b> is not an aggregate with behaviour: a value written once, with tenant, action, step, actor, detail and instant. The steps are held, approved, blocked, expired, execution attempt failed, executed and failed.</p>
+
+<h2>Messages</h2>
+<div class="table"><table>
+  <tr><th>Message</th><th>Topic</th><th>Key</th><th>Publisher</th><th>Consumers</th></tr>
+  <tr><td>ExecuteResponseAction</td><td>none: a command inside the worker, at once or delayed</td><td>none</td><td>Response Worker</td><td>Response Worker</td></tr>
+  <tr><td>ResponseActionExecuted</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Response Worker</td><td>none yet; the projections</td></tr>
+  <tr><td>ResponseActionFailed</td><td>sentra.responses</td><td>tenant:kind:entity</td><td>Response Worker</td><td>none yet; the projections and the analyst's screens</td></tr>
+</table></div>
+
+<h2>Alternatives considered</h2>
+<ul>
+  <li><b>Execute on reading <code>ResponseActionApproved</code> from the topic.</b> For: one trigger, visible on the topic. Against: a replay or a new consumer group would execute again (ADR 0001), and the worker would depend on reading its own announcement.</li>
+  <li><b>Wolverine's retry policy for a failing executor, and a failure handler that marks the action failed.</b> For: less code. Against: "retries used up" would live in messaging configuration, the aggregate could not say how often it was tried, and marking failed would be a second transaction started from an error path.</li>
+  <li><b>The audit log as rows the unit of work writes from the change tracker.</b> For: nothing to forget. Against: it would log column changes, not business steps, and who acted is not in the change tracker.</li>
+</ul>
+
+<h2>Risks and open questions</h2>
+<ul>
+  <li>Three attempts with pauses of seconds are first values, not product decisions. They are constants; a tenant cannot set them.</li>
+  <li>A failed action stays failed: nothing asks the executor again, and no analyst is told yet.</li>
+  <li>Exactly once rests on the executor honouring the action id. Assumption, not yet tried against a real directory: Microsoft Graph's disable-user call is safe to repeat (ADR 0025).</li>
+  <li>An action approved before this step existed has no command and is never executed. Nothing had been deployed when it was built.</li>
+  <li>The audit log is append-only by its port only; a database role that cannot update or delete would enforce it. The deployments (ADR 0027, 0028) do not add one yet.</li>
+</ul>

@@ -1,0 +1,14 @@
+shape: sequence_diagram
+analyst: Analyst {shape: person}
+app: Web app
+api: Analyst API
+worker: Response Worker
+
+worker -> api: ResponseActionHeld (approval deadline)
+api -> app: ResponseActionHeld (the action as listed)
+app -> analyst: row with countdown
+analyst -> app: Approve
+app -> api: POST approve
+api -> worker: ApprovalDecided
+api -> app: ApprovalDecided (the action as listed)
+app -> analyst: row shows approved, no buttons

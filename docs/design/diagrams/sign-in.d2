@@ -1,0 +1,16 @@
+shape: sequence_diagram
+analyst: Analyst {shape: person}
+web: React web app {link: ./web-app.html}
+entra: Entra ID
+api: Analyst API {link: ./analyst-api.html}
+
+analyst -> web: opens the app
+web -> entra: sign in (MSAL redirect)
+entra -> web: access token, roles tenant:contoso
+web -> api: GET /tenants/contoso/incidents + token
+api -> api: token valid? roles name contoso?
+api -> web: 200 incidents
+web -> api: GET /tenants/fabrikam/incidents + token
+api -> web: 403
+web -> api: hub WatchTenant(contoso), token in the address
+api -> web: changes of contoso

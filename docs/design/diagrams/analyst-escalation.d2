@@ -1,0 +1,19 @@
+shape: sequence_diagram
+pipeline: Pipeline Worker
+topic: sentra.incidents
+handler: IncidentEscalatedHandler
+escalation: Escalation
+store: schema analyst
+api: Analyst API endpoint
+analyst: Analyst
+
+pipeline -> topic: IncidentEscalated
+topic -> handler: IncidentEscalated (durable inbox)
+handler -> store: is there an escalation for this incident?
+store -> handler: no
+handler -> escalation: open
+handler -> store: save
+analyst -> api: "GET /tenants/{tenantId}/escalations"
+api -> store: open escalations of the tenant
+store -> api: rows, newest first
+api -> analyst: the list
