@@ -1,0 +1,4 @@
+{
+  "incidents": ["IncidentOpened", "AlertJoinedIncident", "IncidentTriaged", "IncidentAutoResolved", "IncidentEscalated", "EscalationClosed"],
+  "approvals": ["ResponseActionHeld", "ApprovalDecided", "ResponseActionExpired"]
+}

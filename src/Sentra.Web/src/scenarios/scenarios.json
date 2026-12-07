@@ -1,0 +1,28 @@
+[
+  {
+    "name": "phishing",
+    "description": "A user opens a phishing mail, signs in on the fake page, and a mailbox rule starts forwarding their mail.",
+    "alerts": [
+      { "sourceAlertId": "phishing-1", "entityKind": "user", "entityId": "alice@contoso.example", "title": "Phishing mail delivered and opened", "severity": "medium", "ageMinutes": 12 },
+      { "sourceAlertId": "phishing-2", "entityKind": "user", "entityId": "alice@contoso.example", "title": "Credentials entered on a known phishing page", "severity": "high", "ageMinutes": 9 },
+      { "sourceAlertId": "phishing-3", "entityKind": "user", "entityId": "alice@contoso.example", "title": "Inbox rule forwards all mail to an external address", "severity": "high", "ageMinutes": 4 }
+    ]
+  },
+  {
+    "name": "impossible-travel",
+    "description": "One user signs in from two countries within minutes of each other.",
+    "alerts": [
+      { "sourceAlertId": "impossible-travel-1", "entityKind": "user", "entityId": "bob@contoso.example", "title": "Sign-in from Zurich, Switzerland", "severity": "low", "ageMinutes": 20 },
+      { "sourceAlertId": "impossible-travel-2", "entityKind": "user", "entityId": "bob@contoso.example", "title": "Sign-in from Lagos, Nigeria", "severity": "medium", "ageMinutes": 8 }
+    ]
+  },
+  {
+    "name": "false-positive",
+    "description": "A backup agent on a server is flagged again and again for reading many files.",
+    "alerts": [
+      { "sourceAlertId": "false-positive-1", "entityKind": "device", "entityId": "srv-backup-01", "title": "Unusual volume of file reads", "severity": "low", "ageMinutes": 30 },
+      { "sourceAlertId": "false-positive-2", "entityKind": "device", "entityId": "srv-backup-01", "title": "Unusual volume of file reads", "severity": "low", "ageMinutes": 20 },
+      { "sourceAlertId": "false-positive-3", "entityKind": "device", "entityId": "srv-backup-01", "title": "Unusual volume of file reads", "severity": "low", "ageMinutes": 10 }
+    ]
+  }
+]

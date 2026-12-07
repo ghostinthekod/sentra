@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# Written from openapi/*.json by "npm run generate", which runs before dev, build and test.
+src/api/generated/
