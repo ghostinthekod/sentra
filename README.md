@@ -44,13 +44,29 @@ The modules with domain logic follow clean architecture with DDD tactical patter
 
 You need the .NET 10 SDK, Node.js and Docker Desktop.
 
-1. Give the triage agent a Claude API key. The key stays in your user secrets and never in the repository:
+1. Choose how triage decides. The Pipeline Worker is set to Claude, and won't start until you either give it a key or pick another option. Each command stores the setting in your user secrets, not in the repository:
 
-   ```powershell
-   dotnet user-secrets set "Incidents:Triage:Claude:ApiKey" "<your key>" --project src/Incidents/Sentra.Incidents.Host
-   ```
+   - **Claude:** a hosted model, paid per call; incidents are sent to Anthropic.
 
-   To use a local model instead, set `Incidents:Triage:Model:Provider` to `Ollama` in the Pipeline Worker's settings.
+     ```powershell
+     dotnet user-secrets set "Incidents:Triage:Claude:ApiKey" "<your key>" --project src/Incidents/Sentra.Incidents.Host
+     ```
+
+   - **Ollama:** a model on your machine, free, and nothing leaves it. Install [Ollama](https://ollama.com), pull the model (a large download), then switch the provider:
+
+     ```powershell
+     ollama pull gpt-oss:latest
+     ```
+
+     ```powershell
+     dotnet user-secrets set "Incidents:Triage:Model:Provider" "Ollama" --project src/Incidents/Sentra.Incidents.Host
+     ```
+
+   - **Rules:** no model at all. Fixed rules decide, which is enough to try the rest of the pipeline:
+
+     ```powershell
+     dotnet user-secrets set "Incidents:Triage:Engine" "Rules" --project src/Incidents/Sentra.Incidents.Host
+     ```
 
 2. Start everything:
 
@@ -70,20 +86,20 @@ Every setting below can be given in a host's `appsettings.json`, its user secret
 
 Secrets go in user secrets on your machine and in environment variables or a secret store when deployed, never in a file in the repository. `key.*.txt` and `.env` files are git-ignored.
 
-### Required
+### How triage decides
 
-| Setting | Host | What it is |
+A local run needs one of these three on the Pipeline Worker (`src/Incidents/Sentra.Incidents.Host`). Nothing else is needed: the AppHost gives every host its database and Kafka connection strings, and turns sign-in off.
+
+| Choice | Setting | What it needs |
 |---|---|---|
-| `Incidents__Triage__Claude__ApiKey` | Pipeline Worker (`src/Incidents/Sentra.Incidents.Host`) | **Secret.** The Anthropic API key for the triage agent. The worker refuses to start without it while the provider is `Claude`, which is what its `appsettings.json` sets. Not needed with `Ollama` or the `Rules` engine. |
-
-That is the only setting a local run needs. The AppHost hands every host its database and Kafka connection strings and turns sign-in off.
+| Claude, as the worker's `appsettings.json` is set | `Incidents__Triage__Claude__ApiKey` | **Secret.** An Anthropic API key; each call is paid for, and incidents are sent to Anthropic. Without it the worker refuses to start. |
+| Ollama | `Incidents__Triage__Model__Provider=Ollama` | Ollama running, with the model pulled. No key, no cost, and nothing leaves the machine. |
+| Rules | `Incidents__Triage__Engine=Rules` | Nothing. Fixed rules decide, and no model is called. |
 
 ### Optional
 
 | Setting | Host | Default | What it does |
 |---|---|---|---|
-| `Incidents__Triage__Engine` | Pipeline Worker | `Agent` (in appsettings) | `Agent` asks a model; `Rules` decides by fixed rules and calls no model. |
-| `Incidents__Triage__Model__Provider` | Pipeline Worker | `Claude` (in appsettings) | `Claude` or `Ollama`. |
 | `Incidents__Triage__Claude__Model` | Pipeline Worker | `claude-haiku-5-5` | The Claude model the agent asks. |
 | `Incidents__Triage__Ollama__Endpoint` | Pipeline Worker | `http://localhost:11434` | Where Ollama runs, with the scheme. |
 | `Incidents__Triage__Ollama__Model` | Pipeline Worker | `gpt-oss:latest` | The Ollama model the agent asks. |
