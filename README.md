@@ -64,6 +64,52 @@ You need the .NET 10 SDK, Node.js and Docker Desktop.
 
 A local run has no sign-in. Signing analysts in with Entra ID is optional; see the user guide's chapter on tenants and sign-in.
 
+## Configuration
+
+Every setting below can be given in a host's `appsettings.json`, its user secrets, or an environment variable. In an environment variable, `__` (two underscores) takes the place of `:`, so `Incidents:Triage:Claude:ApiKey` becomes `Incidents__Triage__Claude__ApiKey`.
+
+Secrets go in user secrets on your machine and in environment variables or a secret store when deployed, never in a file in the repository. `key.*.txt` and `.env` files are git-ignored.
+
+### Required
+
+| Setting | Host | What it is |
+|---|---|---|
+| `Incidents__Triage__Claude__ApiKey` | Pipeline Worker (`src/Incidents/Sentra.Incidents.Host`) | **Secret.** The Anthropic API key for the triage agent. The worker refuses to start without it while the provider is `Claude`, which is what its `appsettings.json` sets. Not needed with `Ollama` or the `Rules` engine. |
+
+That is the only setting a local run needs. The AppHost hands every host its database and Kafka connection strings and turns sign-in off.
+
+### Optional
+
+| Setting | Host | Default | What it does |
+|---|---|---|---|
+| `Incidents__Triage__Engine` | Pipeline Worker | `Agent` (in appsettings) | `Agent` asks a model; `Rules` decides by fixed rules and calls no model. |
+| `Incidents__Triage__Model__Provider` | Pipeline Worker | `Claude` (in appsettings) | `Claude` or `Ollama`. |
+| `Incidents__Triage__Claude__Model` | Pipeline Worker | `claude-haiku-5-5` | The Claude model the agent asks. |
+| `Incidents__Triage__Ollama__Endpoint` | Pipeline Worker | `http://localhost:11434` | Where Ollama runs, with the scheme. |
+| `Incidents__Triage__Ollama__Model` | Pipeline Worker | `gpt-oss:latest` | The Ollama model the agent asks. |
+| `Response__Execution__DisableUser`, `Response__Execution__IsolateDevice` | Response Worker | `Simulated` | `Graph` carries the action out through Microsoft Graph; `Simulated` only records it. |
+| `Response__Graph__Tenant`, `Response__Graph__AllowedUsers__0`, ... | Response Worker | none | With `Graph`: the one Sentra tenant whose directory it is, and the only users it may disable. |
+| `Response__Graph__DirectoryId`, `Response__Graph__ClientId` | Response Worker | none | With `Graph`: the Entra app registration, or a managed identity's client id. |
+| `Response__Graph__ClientSecret` | Response Worker | none | **Secret.** With `Graph`: the app registration's secret. Leave it out to use the managed identity. |
+| `SignIn__Authority`, `SignIn__Audience`, `SignIn__WebClientId`, `SignIn__Scope` | AppHost | none | Sign analysts in with Entra ID. Without an authority, the APIs and the web app run without sign-in. |
+
+### Running a host on its own
+
+Without the AppHost, a host needs what the AppHost would give it:
+
+| Setting | What it is |
+|---|---|
+| `ConnectionStrings__sentra` | **Secret.** The PostgreSQL connection string, with its password. |
+| `ConnectionStrings__kafka` | The Kafka bootstrap servers, such as `localhost:9092`. |
+| `Authentication__Enabled=false`, or `Authentication__Authority` and `Authentication__Audience` | API hosts: sign-in off, or the Entra issuer and the API's app registration. Sign-in is on unless turned off, so an API with neither refuses to start. |
+
+### Tests and tools
+
+| Setting | What it does |
+|---|---|
+| `SENTRA_UPDATE_OPENAPI=1` | The tests write the OpenAPI snapshots in `src/Sentra.Web/openapi/` anew after an endpoint changed. |
+| `Incidents__Triage__Claude__ApiKey` for `Sentra.Incidents.Evaluation` | The triage evaluation reads the key from its own user secrets or from this environment variable. |
+
 ## Tests
 
 ```powershell
