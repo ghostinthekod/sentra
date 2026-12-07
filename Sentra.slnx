@@ -1,0 +1,52 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sentra.AppHost/Sentra.AppHost.csproj" />
+    <Project Path="src/Sentra.Contracts/Sentra.Contracts.csproj" />
+    <Project Path="src/Sentra.DeadLetters/Sentra.DeadLetters.csproj" />
+    <Project Path="src/Sentra.KafkaSignIn/Sentra.KafkaSignIn.csproj" />
+    <Project Path="src/Sentra.ServiceDefaults/Sentra.ServiceDefaults.csproj" />
+    <Project Path="src/Sentra.Simulator/Sentra.Simulator.csproj" />
+  </Folder>
+  <Folder Name="/src/Analyst/">
+    <Project Path="src/Analyst/Sentra.Analyst.Application/Sentra.Analyst.Application.csproj" />
+    <Project Path="src/Analyst/Sentra.Analyst.Domain/Sentra.Analyst.Domain.csproj" />
+    <Project Path="src/Analyst/Sentra.Analyst.Host/Sentra.Analyst.Host.csproj" />
+    <Project Path="src/Analyst/Sentra.Analyst.Infrastructure/Sentra.Analyst.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Incidents/">
+    <Project Path="src/Incidents/Sentra.Incidents.Application/Sentra.Incidents.Application.csproj" />
+    <Project Path="src/Incidents/Sentra.Incidents.Domain/Sentra.Incidents.Domain.csproj" />
+    <Project Path="src/Incidents/Sentra.Incidents.Evaluation/Sentra.Incidents.Evaluation.csproj" />
+    <Project Path="src/Incidents/Sentra.Incidents.Host/Sentra.Incidents.Host.csproj" />
+    <Project Path="src/Incidents/Sentra.Incidents.Infrastructure/Sentra.Incidents.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Ingestion/">
+    <Project Path="src/Ingestion/Sentra.Ingestion/Sentra.Ingestion.csproj" />
+  </Folder>
+  <Folder Name="/src/Projections/">
+    <Project Path="src/Projections/Sentra.Projections.Host/Sentra.Projections.Host.csproj" />
+    <Project Path="src/Projections/Sentra.Projections/Sentra.Projections.csproj" />
+  </Folder>
+  <Folder Name="/src/Response/">
+    <Project Path="src/Response/Sentra.Response.Application/Sentra.Response.Application.csproj" />
+    <Project Path="src/Response/Sentra.Response.Domain/Sentra.Response.Domain.csproj" />
+    <Project Path="src/Response/Sentra.Response.Host/Sentra.Response.Host.csproj" />
+    <Project Path="src/Response/Sentra.Response.Infrastructure/Sentra.Response.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sentra.Tests.Analyst.Domain/Sentra.Tests.Analyst.Domain.csproj" />
+    <Project Path="tests/Sentra.Tests.Analyst/Sentra.Tests.Analyst.csproj" />
+    <Project Path="tests/Sentra.Tests.AppHost/Sentra.Tests.AppHost.csproj" />
+    <Project Path="tests/Sentra.Tests.Architecture/Sentra.Tests.Architecture.csproj" />
+    <Project Path="tests/Sentra.Tests.EndToEnd/Sentra.Tests.EndToEnd.csproj" />
+    <Project Path="tests/Sentra.Tests.Incidents.Domain/Sentra.Tests.Incidents.Domain.csproj" />
+    <Project Path="tests/Sentra.Tests.Incidents/Sentra.Tests.Incidents.csproj" />
+    <Project Path="tests/Sentra.Tests.Ingestion/Sentra.Tests.Ingestion.csproj" />
+    <Project Path="tests/Sentra.Tests.KafkaSignIn/Sentra.Tests.KafkaSignIn.csproj" />
+    <Project Path="tests/Sentra.Tests.Deployment/Sentra.Tests.Deployment.csproj" />
+    <Project Path="tests/Sentra.Tests.Projections/Sentra.Tests.Projections.csproj" />
+    <Project Path="tests/Sentra.Tests.Response.Domain/Sentra.Tests.Response.Domain.csproj" />
+    <Project Path="tests/Sentra.Tests.Response/Sentra.Tests.Response.csproj" />
+    <Project Path="tests/Sentra.Tests.Simulator/Sentra.Tests.Simulator.csproj" />
+  </Folder>
+</Solution>

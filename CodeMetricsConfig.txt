@@ -1,0 +1,2 @@
+# A method with a cyclomatic complexity above 6 fails the build (rule CA1502).
+CA1502: 6
