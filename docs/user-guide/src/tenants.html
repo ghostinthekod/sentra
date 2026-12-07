@@ -1,0 +1,34 @@
+<!--
+title: Tenants and sign-in
+order: 8
+summary: Switching tenants, what sign-in checks when it is on, and how to switch it on with an Entra ID directory.
+-->
+<p class="lead">Every alert, incident and action belongs to exactly one tenant, and nothing of one tenant is ever shown under another. The web app shows one tenant at a time. Sign-in, when it is on, decides which tenants you may see.</p>
+
+<h2>Switch tenant</h2>
+<p>The <b>Tenant</b> picker at the bottom of the sidebar offers <code>contoso</code> and <code>fabrikam</code>. Choosing one reloads the screen you are on for that tenant; an open incident goes back to the list, since it belongs to the tenant before. The simulator and the APIs take any tenant name.</p>
+
+<h2>Without sign-in: a local run</h2>
+<p>A local run has no sign-in unless you set one up. The AppHost then sets <code>Authentication:Enabled</code> to false on the APIs: they answer every request, for any tenant, and the web app opens without a sign-in page. Nothing imitates Entra ID; the checks are simply off. That is meant for your own machine only: a deployment that does not set the switch has sign-in on.</p>
+
+<h2>With sign-in</h2>
+<p>When sign-in is on, an analyst signs in to the web app with a Microsoft work account, and every call carries an Entra ID access token. The APIs check it:</p>
+<div class="table"><table>
+  <thead><tr><th>Call</th><th>Needs</th><th>Otherwise</th></tr></thead>
+  <tbody>
+    <tr><td>Anything</td><td>A valid token for the Sentra API.</td><td>401 Unauthorized</td></tr>
+    <tr><td>A tenant's incidents, escalations, actions, metrics, live updates, or posting its alerts</td><td>The app role <code>tenant:&lt;tenant&gt;</code>, such as <code>tenant:contoso</code>.</td><td>403 Forbidden</td></tr>
+    <tr><td>A host's dead letters</td><td>The app role <code>operator</code>.</td><td>403 Forbidden</td></tr>
+  </tbody>
+</table></div>
+<p>The tenant picker still offers both tenants: the API refuses every call for a tenant your roles do not name. The analyst named on a claim, a close or a decision is still the one in the request, not the signed-in person.</p>
+
+<h2>Switch sign-in on locally</h2>
+<p>You need an Entra ID directory with two app registrations: the Sentra API, which exposes a scope (such as <code>access</code>) and defines the app roles above, and the web app, a single-page application with the web app's address as redirect URI, allowed to ask for that scope. Assign yourself the roles of the tenants you want to see. Then give the AppHost four settings, for example as environment variables in the terminal you start it from:</p>
+<pre data-lang="PowerShell">$env:SignIn__Authority   = 'https://login.microsoftonline.com/<directory id>/v2.0'
+$env:SignIn__Audience    = '<the Sentra API's client id>'
+$env:SignIn__WebClientId = '<the web app's client id>'
+$env:SignIn__Scope       = '<the API scope the web app asks for>'
+dotnet run --project src/Sentra.AppHost</pre>
+<p>The web app now asks you to sign in, and the APIs check every token. The simulator needs a token of its own, from an application given the tenants' roles, passed with <code>--token</code>.</p>
+<div class="note">This has been checked with tokens made by the tests, not yet against a real Entra ID directory. The <a href="../design/sign-in.html">sign-in design</a> has the full setup and what is still assumed.</div>

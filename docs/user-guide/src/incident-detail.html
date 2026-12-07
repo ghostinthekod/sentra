@@ -1,0 +1,32 @@
+<!--
+title: Read an incident
+order: 3
+summary: The alerts of an incident, the verdict with its reasons, and the lookups the agent made to reach it.
+-->
+<p class="lead">Click an entity in the incident list to open its incident. The page answers three questions: what happened, what Sentra concluded, and how it got there. <b>Back to the incidents</b> returns to the list.</p>
+
+<figure class="picture">
+  <img src="images/04-incident-detail.jpg" alt="The incident of user alice@contoso.example, state open. Alerts: phishing mail delivered and opened (medium), credentials entered on a known phishing page (high), inbox rule forwards all mail to an external address (high). Verdict: malicious at 92 percent, decided by the triage agent, with five reasons. The agent's trail: GetRecentSignIns asked for alice and got an empty list; GetPastIncidents asked and got an empty list." width="1280" height="1233" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 1. A malicious incident: three alerts, the verdict with its reasons, and the agent's two lookups.</figcaption>
+</figure>
+
+<h2>Alerts</h2>
+<p>Every alert that joined the incident, oldest first, with when it occurred, its severity and its title.</p>
+
+<h2>Verdict</h2>
+<p>The verdict, its confidence as a ring, and who decided: <b>the triage agent</b>, or <b>the rules</b> when the agent failed or ran out of time. Below it are the reasons, in the agent's own words. Read them before you act: they say what the agent saw and what it could not check.</p>
+
+<h2>The agent's trail</h2>
+<p>Each lookup the agent made, in order: the question it asked and the answer that came back. It has two:</p>
+<ul>
+  <li><code>GetRecentSignIns</code>: a user's latest sign-ins, with country and city, to judge whether a place is usual for them.</li>
+  <li><code>GetPastIncidents</code>: earlier incidents about the same user or device in this tenant.</li>
+</ul>
+<p>In a local run the sign-in history is empty, because nothing fills it but the tests, so <code>GetRecentSignIns</code> comes back with <code>[]</code>. The agent says so among its reasons. Rules leave no trail.</p>
+
+<h2>A closed incident</h2>
+<figure class="picture">
+  <img src="images/05-incident-detail-closed.jpg" alt="The incident of device srv-backup-01, closed as false-positive. Three low alerts, Unusual volume of file reads, ten minutes apart. Verdict suspicious at 60 percent, decided by the triage agent, with reasons saying the steady cadence fits a scheduled backup job. Trail: one lookup, GetPastIncidents." width="1280" height="1163" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 2. An escalation an analyst closed as a false positive. The outcome shows under the name.</figcaption>
+</figure>
+<p>The page follows the incident live: a new alert, a verdict or a closed escalation appears without reloading.</p>

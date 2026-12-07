@@ -1,0 +1,169 @@
+<!--
+title: Start here
+order: 1
+summary: What Sentra is, what you can do with it today, who does it, and how to start it on your machine.
+-->
+<p class="lead">This guide shows how to use Sentra as it is today: start it, send test alerts, watch incidents being grouped and triaged, read a verdict, decide on a held response action, work an escalation, and keep an eye on the system. Every picture is a screenshot of Sentra running on a developer machine.</p>
+
+<h2>What Sentra is</h2>
+<p>Sentra is a security alert pipeline for a team that watches over the IT of several customer organisations, such as a managed security provider or a company's own security operations centre. Each customer's security tools, such as email filters, sign-in protection and endpoint protection, raise alerts all day. Most of them are harmless, and a person who reads each one by hand drowns in them: real attacks get lost among the false alarms. This is often called alert fatigue.</p>
+<p>Sentra takes that first reading off people's hands:</p>
+<ul>
+  <li>It <b>groups</b> the alerts that belong together, so analysts look at one incident, not ten alerts.</li>
+  <li>An AI agent <b>triages</b> each incident. It looks up what it needs, such as the user's recent sign-ins and the entity's past incidents, and says how serious the incident is and why.</li>
+  <li>It <b>closes</b> what is clearly harmless and <b>hands over</b> what needs a person.</li>
+  <li>Where the threat is real, it <b>acts</b>, for example by disabling a user. It does that only as far as each customer's own rules allow, and it asks an analyst when the rules say so.</li>
+  <li>It <b>records</b> every step, so anyone can see later who or what decided, and when.</li>
+</ul>
+<p>Every customer, a <b>tenant</b> in Sentra's words, is kept apart: its alerts, incidents, rules and records are never shown to or mixed with another's.</p>
+<div class="note">Sentra is a learning project, not a product. It runs on a developer's machine with test tenants and simulated alerts, and an approved response action is carried out by a simulated executor, not in a real directory, unless Sentra is set up for Microsoft Graph. The bold words in this guide are Sentra's own vocabulary; they mean the same everywhere in Sentra.</div>
+
+<h2>What Sentra does for you</h2>
+<p>A <b>tenant</b>, one customer organisation, sends Sentra its security <b>alerts</b>. Sentra groups the alerts about the same user or device into an <b>incident</b>, and a triage agent, an LLM, gives the incident a <b>verdict</b>: benign, suspicious or malicious, with a confidence and its reasons. Then:</p>
+<ul>
+  <li><b>Benign</b>: the incident is closed without a human (auto-resolved).</li>
+  <li><b>Suspicious</b>: the incident is handed to an analyst as an <b>escalation</b>.</li>
+  <li><b>Malicious</b>: Sentra asks for a <b>response action</b>, such as disabling the user. The tenant's <b>guardrail policy</b> approves it, blocks it, or holds it until an analyst approves or rejects it.</li>
+</ul>
+
+<figure class="picture">
+<svg viewBox="0 0 920 470" role="img" aria-label="Alerts from a tenant's security tools are grouped into incidents and triaged by an LLM agent. A benign verdict closes the incident, a suspicious one goes to an analyst, a malicious one asks for a response action that the guardrail policy approves, blocks or holds for an analyst; an approved action is carried out by the executor on the tenant's users and devices, and every step is kept in the audit log.">
+  <defs>
+    <marker id="bp-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="var(--ink)"/></marker>
+  </defs>
+  <style>
+    .bp-box { fill: var(--surface); stroke: var(--rule-strong); stroke-width: 1.4; }
+    .bp-step { fill: var(--surface); stroke: var(--accent); stroke-width: 1.6; }
+    .bp-line { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+    .bp-dash { stroke-dasharray: 5 4; }
+    .bp-title { font-size: 14px; font-weight: 700; fill: var(--ink); }
+    .bp-text { font-size: 12px; fill: var(--muted); }
+    .bp-dark { font-size: 12px; fill: #1F2328; }
+    .bp-dark-title { font-size: 14px; font-weight: 700; fill: #1F2328; }
+    .bp-num { font-size: 12px; font-weight: 700; fill: var(--surface); }
+    .bp-label { font-size: 11.5px; fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
+  </style>
+
+  <!-- The tenant's security tools -->
+  <rect class="bp-box bp-dash" x="10" y="50" width="160" height="110" rx="12"/>
+  <path d="M90 66 l22 8 v16 c0 15 -10 24 -22 29 c-12 -5 -22 -14 -22 -29 v-16 z" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+  <path d="M81 92 l6 6 l12 -12" fill="none" stroke="var(--accent)" stroke-width="2"/>
+  <text class="bp-title" x="90" y="136" text-anchor="middle">Tenant</text>
+  <text class="bp-text" x="90" y="152" text-anchor="middle">security tools</text>
+  <path class="bp-line" d="M170 105 H222" marker-end="url(#bp-arrow)"/>
+  <text class="bp-label" x="196" y="96" text-anchor="middle">alerts</text>
+
+  <!-- Sentra -->
+  <rect x="200" y="10" width="520" height="450" rx="18" fill="var(--accent-soft)" fill-opacity="0.35" stroke="var(--accent)" stroke-width="1.2"/>
+  <text x="222" y="36" font-size="15" font-weight="800" fill="var(--accent)" letter-spacing="1.5">SENTRA</text>
+
+  <rect class="bp-step" x="224" y="60" width="150" height="90" rx="12"/>
+  <circle cx="246" cy="82" r="11" fill="var(--accent)"/><text class="bp-num" x="246" y="86" text-anchor="middle">1</text>
+  <text class="bp-title" x="264" y="87">Group</text>
+  <text class="bp-text" x="238" y="112">alerts about one user</text>
+  <text class="bp-text" x="238" y="128">or device, close in time,</text>
+  <text class="bp-text" x="238" y="144">become one incident</text>
+  <path class="bp-line" d="M374 105 H410" marker-end="url(#bp-arrow)"/>
+
+  <rect class="bp-step" x="412" y="60" width="150" height="90" rx="12"/>
+  <circle cx="434" cy="82" r="11" fill="var(--accent)"/><text class="bp-num" x="434" y="86" text-anchor="middle">2</text>
+  <text class="bp-title" x="452" y="87">Triage</text>
+  <text class="bp-text" x="426" y="112">an LLM agent looks at</text>
+  <text class="bp-text" x="426" y="128">sign-ins and past</text>
+  <text class="bp-text" x="426" y="144">incidents: a verdict</text>
+  <path class="bp-line" d="M562 105 H598" marker-end="url(#bp-arrow)"/>
+
+  <path d="M640 69 L676 105 L640 141 L604 105 Z" class="bp-box" stroke="var(--ink)"/>
+  <text class="bp-title" x="640" y="110" text-anchor="middle" font-size="12.5">Verdict</text>
+
+  <!-- Three endings -->
+  <path class="bp-line" d="M640 141 V172 M299 172 H640 M299 172 V196 M487 172 V196 M640 172 V196" />
+  <path class="bp-line" d="M299 190 V196 M487 190 V196 M640 190 V196" marker-end="url(#bp-arrow)"/>
+
+  <rect x="224" y="198" width="150" height="76" rx="12" fill="#E6F4EA" stroke="#2E7D32" stroke-width="1.6"/>
+  <text class="bp-dark-title" x="299" y="222" text-anchor="middle">Benign</text>
+  <text class="bp-dark" x="299" y="242" text-anchor="middle">incident closed;</text>
+  <text class="bp-dark" x="299" y="258" text-anchor="middle">nobody is bothered</text>
+
+  <rect x="412" y="198" width="150" height="76" rx="12" fill="#FDE8E8" stroke="#C62828" stroke-width="1.6"/>
+  <text class="bp-dark-title" x="487" y="222" text-anchor="middle">Malicious</text>
+  <text class="bp-dark" x="487" y="242" text-anchor="middle">a response action:</text>
+  <text class="bp-dark" x="487" y="258" text-anchor="middle">isolate / disable</text>
+
+  <rect x="570" y="198" width="140" height="76" rx="12" fill="#FFF4E0" stroke="#E08A00" stroke-width="1.6"/>
+  <text class="bp-dark-title" x="640" y="222" text-anchor="middle">Suspicious</text>
+  <text class="bp-dark" x="640" y="242" text-anchor="middle">escalated to</text>
+  <text class="bp-dark" x="640" y="258" text-anchor="middle">an analyst</text>
+
+  <!-- Guardrails and the audit log -->
+  <path class="bp-line" d="M487 274 V304" marker-end="url(#bp-arrow)"/>
+  <rect class="bp-step" x="412" y="306" width="150" height="90" rx="12"/>
+  <circle cx="434" cy="328" r="11" fill="var(--accent)"/><text class="bp-num" x="434" y="332" text-anchor="middle">3</text>
+  <text class="bp-title" x="452" y="333">Guardrails</text>
+  <text class="bp-text" x="426" y="358">the tenant's policy</text>
+  <text class="bp-text" x="426" y="374">approves, blocks, or</text>
+  <text class="bp-text" x="426" y="390">holds it for approval</text>
+
+  <path class="bp-line bp-dash" d="M412 351 H378" marker-end="url(#bp-arrow)"/>
+  <path d="M234 322 v56 c0 9 30 14 65 14 s65 -5 65 -14 v-56" class="bp-box"/>
+  <ellipse cx="299" cy="322" rx="65" ry="12" class="bp-box"/>
+  <text class="bp-title" x="299" y="350" text-anchor="middle">Audit log</text>
+  <text class="bp-text" x="299" y="368" text-anchor="middle">every step:</text><text class="bp-text" x="299" y="383" text-anchor="middle">what, who, when</text>
+
+  <!-- The analyst -->
+  <circle cx="815" cy="196" r="17" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+  <path d="M783 254 c0 -22 14 -34 32 -34 s32 12 32 34 z" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+  <text class="bp-title" x="815" y="276" text-anchor="middle">Analyst</text>
+  <path class="bp-line" d="M710 236 H778" marker-end="url(#bp-arrow)"/>
+  <text class="bp-label" x="744" y="228" text-anchor="middle">investigates</text>
+  <path class="bp-line" d="M562 330 H815 V286" marker-end="url(#bp-arrow)"/>
+  <text class="bp-label" x="690" y="322" text-anchor="middle">held: approve or reject?</text>
+
+  <!-- Execution in the tenant's environment -->
+  <path class="bp-line" d="M562 380 H758" marker-end="url(#bp-arrow)"/>
+  <text class="bp-label" x="650" y="372" text-anchor="middle">approved</text>
+  <rect class="bp-box" x="760" y="355" width="120" height="50" rx="12"/>
+  <text class="bp-title" x="820" y="385" text-anchor="middle">Executor</text>
+  <path class="bp-line" d="M820 405 V423" marker-end="url(#bp-arrow)"/>
+  <rect class="bp-box bp-dash" x="740" y="425" width="160" height="40" rx="12"/>
+  <text class="bp-text" x="820" y="450" text-anchor="middle">tenant's users and devices</text>
+</svg>
+  <figcaption>Figure 1. The big picture, in business words only: alerts come in from a tenant, Sentra groups and judges them, and the verdict decides who hears of it next.</figcaption>
+</figure>
+
+<h2>Who uses what</h2>
+<div class="table"><table>
+  <thead><tr><th>You are</th><th>You use</th><th>Chapters</th></tr></thead>
+  <tbody>
+    <tr><td>An analyst</td><td>The web app: the incident list, an incident's detail, and the approvals screen. Escalations are claimed and closed through the Analyst API.</td><td><a href="incidents.html">2</a>, <a href="incident-detail.html">3</a>, <a href="approvals.html">4</a>, <a href="escalations.html">5</a></td></tr>
+    <tr><td>Someone trying Sentra out</td><td>The test alert panel in the web app, or the simulator on the command line.</td><td><a href="incidents.html">2</a>, <a href="simulator.html">6</a></td></tr>
+    <tr><td>An operator</td><td>The Aspire dashboard, Grafana, and each host's dead letters.</td><td><a href="operating.html">7</a></td></tr>
+  </tbody>
+</table></div>
+
+<h2>Start Sentra</h2>
+<p>You need the .NET 10 SDK, Node.js and Docker Desktop running. From the repository root:</p>
+<pre data-lang="PowerShell">dotnet run --project src/Sentra.AppHost</pre>
+<p>The AppHost starts PostgreSQL, Kafka and the Grafana stack in containers, then the five Sentra hosts and the web app. It prints one link:</p>
+<pre data-lang="Output">   Dashboard:  https://localhost:51793/login?t=f117c6dde7...</pre>
+<p>Open it. It is the Aspire dashboard, the control panel of a local run. Every part is listed with its state and its address. Wait until all show <b>Running</b> (the <code>web-installer</code> shows <b>Finished</b>), then open the address of <code>web</code>: that is Sentra's web app.</p>
+<figure class="picture">
+  <img src="images/10-aspire-resources.jpg" alt="The Aspire dashboard listing Sentra's resources: postgres, the sentra database, kafka, grafana, the web app, and the five hosts ingestion, pipeline, response, projections and analyst, each Running with its local address." width="1440" height="860" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 2. The Aspire dashboard after start-up. The address beside <code>web</code> opens the web app; <code>grafana</code> opens Grafana.</figcaption>
+</figure>
+<div class="note">The addresses change from run to run: always take them from the dashboard. Each part also shows a red badge with one error at start-up. It is harmless: on a fresh database, EF Core reads its migrations table before creating it and logs that one failed read as an error.</div>
+
+<h2>Signing in</h2>
+<p>A local run has no sign-in. The AppHost turns it off unless you give it an Entra ID directory, so the web app opens straight away and the APIs answer anyone on your machine. <a href="tenants.html">Tenants and sign-in</a> shows how to switch it on.</p>
+
+<h2>The triage agent and its cost</h2>
+<p>The Pipeline Worker asks Claude Haiku for verdicts, with the API key from the user secrets of the Pipeline Worker. Every incident is one short conversation with the model, a fraction of a cent each. Two safety nets apply:</p>
+<ul>
+  <li>A verdict with a confidence below 70% becomes <b>suspicious</b>, whatever the agent said, so a person looks at it.</li>
+  <li>If the model fails or does not answer within 90 seconds, fixed rules decide instead, and the incident says so ("Decided by the rules").</li>
+</ul>
+
+<h2>Chapters</h2>
+<div class="parts">
+{{chapters}}
+</div>

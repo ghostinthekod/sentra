@@ -1,0 +1,50 @@
+<!--
+title: Send test alerts and watch the incident list
+order: 2
+summary: Send a scenario from the web app and watch its incident appear, get a verdict and move on, live.
+-->
+<p class="lead">The web app opens on the incident list of the first tenant, <code>contoso</code>. Above it is a panel that sends test alerts as a tenant's security tools would. Send a scenario, and the list fills in by itself.</p>
+
+<h2>The empty list</h2>
+<figure class="picture">
+  <img src="images/01-start.jpg" alt="The Sentra web app for tenant contoso before any alert: four counters Open, Auto-resolved, Escalated and Closed at zero, the Test alerts panel with the scenario phishing selected and a Send scenario button, and an empty Incident list marked Live." width="1280" height="800" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 1. A fresh start. The sidebar switches between the incident list and the approvals screen, and chooses the tenant.</figcaption>
+</figure>
+<ul>
+  <li><b>The counters</b> count the tenant's incidents in each state: open, auto-resolved, escalated and closed.</li>
+  <li><b>Test alerts</b> sends the alerts of one scenario to the Ingestion API, as the tenant's security tools would.</li>
+  <li><b>The incident list</b> shows the tenant's hundred newest incidents, newest first. The green <b>Live</b> badge says the page is connected: changes arrive without reloading. If it turns grey, the page reconnects on its own and loads the list again.</li>
+</ul>
+
+<h2>Send a scenario</h2>
+<p>Pick a scenario and press <b>Send scenario</b>. There are three:</p>
+<div class="table"><table>
+  <thead><tr><th>Scenario</th><th>What happens</th><th>What to expect</th></tr></thead>
+  <tbody>
+    <tr><td><code>phishing</code></td><td>A user opens a phishing mail, enters their password on the fake page, and a mailbox rule starts forwarding their mail. Three alerts about <code>alice@contoso.example</code>.</td><td>Usually malicious: a "disable user" action is held for approval.</td></tr>
+    <tr><td><code>impossible-travel</code></td><td>One user signs in from two countries minutes apart. Two alerts about <code>bob@contoso.example</code>.</td><td>Usually suspicious: escalated to an analyst.</td></tr>
+    <tr><td><code>false-positive</code></td><td>A backup agent on a server reads many files, three times. Three low alerts about the device <code>srv-backup-01</code>.</td><td>Benign, or suspicious when the agent is not sure enough.</td></tr>
+  </tbody>
+</table></div>
+<figure class="picture">
+  <img src="images/02-phishing-sent.jpg" alt="The Test alerts panel after sending the phishing scenario: three alerts, phishing-1, phishing-2 and phishing-3, each followed by a run suffix and marked accepted. The incident list is still empty." width="1280" height="800" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 2. The three alerts of the phishing scenario, each accepted by the Ingestion API.</figcaption>
+</figure>
+<p>Each alert gets an identifier with a suffix of this run, so sending the scenario again sends new alerts. An alert the Ingestion API has already received is accepted once and reported as already received: a retry never makes a second alert.</p>
+
+<h2>Watch it being triaged</h2>
+<p>Within a few seconds the alerts become an incident in the list, <b>open</b>, with no verdict yet. Alerts about the same user or device within 30 minutes of the first one join the same incident. Once no new alert has arrived for 10 seconds, the triage agent judges the incident, which takes it a few seconds more. The row then shows the verdict and its confidence, and the incident moves on:</p>
+<figure class="picture">
+  <img src="images/03-list-triaged.jpg" alt="The incident list after all three scenarios were triaged: srv-backup-01 escalated, suspicious at 60 percent; bob@contoso.example escalated, suspicious at 75 percent; alice@contoso.example open, malicious at 92 percent. The counters read Open 1, Auto-resolved 0, Escalated 2, Closed 0." width="1280" height="800" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 3. All three scenarios triaged. The backup server is suspicious, not benign: the agent was only 60% sure, below the 70% that lets an incident close by itself.</figcaption>
+</figure>
+<div class="table"><table>
+  <thead><tr><th>State</th><th>Means</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr><td>open</td><td>Not yet triaged, or triaged as malicious. A malicious incident stays open while its response action runs its course.</td><td>For a malicious one, look at <a href="approvals.html">Approvals</a>.</td></tr>
+    <tr><td>auto-resolved</td><td>Triaged as benign and closed without a human.</td><td>Nothing.</td></tr>
+    <tr><td>escalated</td><td>Triaged as suspicious and handed to an analyst.</td><td>Claim and close it: <a href="escalations.html">Work an escalation</a>.</td></tr>
+    <tr><td>closed</td><td>An analyst closed the escalation, as a true positive or a false positive, shown under Outcome.</td><td>Nothing.</td></tr>
+  </tbody>
+</table></div>
+<p>Click an entity's name to open the incident: <a href="incident-detail.html">Read an incident</a>.</p>

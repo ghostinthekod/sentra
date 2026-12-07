@@ -1,0 +1,32 @@
+<!--
+title: Decide on a held response action
+order: 4
+summary: The approvals screen: what is waiting, how long it may wait, and approving or rejecting it.
+-->
+<p class="lead">When an incident is malicious, Sentra asks for a response action against its entity: disable the user, or isolate the device. The tenant's guardrail policy decides whether it may run. If the policy holds it for approval, it waits on the <b>Approvals</b> screen for an analyst, but only until its approval deadline.</p>
+
+<h2>What is waiting</h2>
+<figure class="picture">
+  <img src="images/06-approvals.jpg" alt="The approvals screen for tenant contoso: one action awaiting approval, disable-user on user alice@contoso.example, held because the tenant's guardrail policy holds disabling a user for an analyst's approval, with 56:12 left, and Approve and Reject buttons." width="1280" height="800" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 1. A "disable user" action on alice, held by the tenant's policy, with 56 minutes left to decide.</figcaption>
+</figure>
+<ul>
+  <li><b>Action</b> and <b>Target</b>: what would be done, and to whom.</li>
+  <li><b>Why held</b>: the guardrail policy's reason.</li>
+  <li><b>Time left</b>: a countdown to the approval deadline. A tenant without a guardrail policy holds every action, with a time limit of one hour.</li>
+</ul>
+
+<h2>Approve or reject</h2>
+<p>Press <b>Approve</b> to let the action run, or <b>Reject</b> to block it. The row shows the decision at once, and every other browser on this screen sees it too.</p>
+<figure class="picture">
+  <img src="images/07-approved.jpg" alt="The same row after pressing Approve: the time left column now reads approved by analyst in the web app, and the decision column says Decision sent." width="1280" height="800" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 2. Approved. The row stays until the list is loaded again, which lists only actions still waiting.</figcaption>
+</figure>
+<p>An approved action is carried out by the Response Worker's executor. In a local run that is a simulated executor: it records what it was asked to do and changes nothing real. Each step of the action goes to the tenant's audit log: who held, approved or rejected it, and whether it was executed or failed. The web app does not show the audit log yet.</p>
+<div class="note">Every decision from the web app is made by <code>analyst in the web app</code>: the API takes the analyst's name from the request, and the web app sends a fixed one, even when you are signed in.</div>
+
+<h2>When time runs out</h2>
+<p>At zero the buttons turn off and the row shows the action as <b>expired</b>: it will not run. A decision that reaches the Response Worker after the deadline is refused there too, so a late approval never runs an action.</p>
+
+<h2>Where the policy comes from</h2>
+<p>Each tenant's guardrail policy says which actions are approved, blocked or held, which users and devices are protected from any action, and the approval time limit. There is no screen or endpoint to edit it yet: a policy is a row in the database table <code>response.guardrail_policies</code>, and a tenant without one gets "hold everything, one hour".</p>

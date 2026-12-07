@@ -1,0 +1,74 @@
+<!--
+title: Watch the system
+order: 7
+summary: Follow one alert through every host in the Aspire dashboard, watch the pipeline and the lag alert in Grafana, and replay a dead letter.
+-->
+<p class="lead">Two tools show what Sentra is doing inside. The Aspire dashboard has every log line and every trace of this run. Grafana shows the pipeline over time and raises an alert when a worker falls behind. When a message keeps failing, its host sets it aside as a dead letter, and an operator can replay it.</p>
+
+<h2>The parts of a run</h2>
+<p>The Aspire dashboard's start page (<a href="index.html">Start here</a>, Figure 1) lists every part:</p>
+<div class="table"><table>
+  <thead><tr><th>Part</th><th>Does</th></tr></thead>
+  <tbody>
+    <tr><td><code>ingestion</code></td><td>The Ingestion API: takes alerts and announces them on Kafka.</td></tr>
+    <tr><td><code>pipeline</code></td><td>The Pipeline Worker: groups alerts into incidents and triages them.</td></tr>
+    <tr><td><code>response</code></td><td>The Response Worker: asks the guardrail policy, waits for approvals, runs approved actions.</td></tr>
+    <tr><td><code>analyst</code></td><td>The Analyst API: everything the web app shows and the analyst's decisions.</td></tr>
+    <tr><td><code>projections</code></td><td>The Projection Worker: keeps the tenant metrics.</td></tr>
+    <tr><td><code>web</code></td><td>The web app.</td></tr>
+    <tr><td><code>postgres</code>, <code>kafka</code>, <code>grafana</code></td><td>The database, the message broker and the Grafana stack, in containers.</td></tr>
+  </tbody>
+</table></div>
+<p><b>Console logs</b> and <b>Structured logs</b> show each part's log; a red badge beside a part counts its errors.</p>
+
+<h2>Follow one alert</h2>
+<p>Open <b>Traces</b>. Each row is one trace: everything that happened because of one request or message, across hosts. A row named <code>ingestion: POST /tenants/{tenantId}/alerts/</code> is one alert being posted; the coloured chips say which hosts took part and how many steps each did.</p>
+<figure class="picture">
+  <img src="images/11-aspire-traces.jpg" alt="The Traces page of the Aspire dashboard: a list of traces with their time, name, the hosts that took part with their span counts, and their duration." width="1440" height="860" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 1. The traces of this run. Rows that start in <code>ingestion</code> with a POST are alerts.</figcaption>
+</figure>
+<p>Open the one whose chips include <code>response</code>: the alert whose incident became malicious. It shows the whole journey on one time line: the post, <code>sentra.alert-received</code> in the Pipeline Worker, the incident's facts reaching the Analyst API and the Projection Worker, the wait before triage, <code>TriageIncident</code> (the agent at work, here 4.7 seconds), the verdict, and <code>sentra.request-response-action</code> in the Response Worker, which holds the action for approval.</p>
+<figure class="picture">
+  <img src="images/12-aspire-trace.jpg" alt="One trace in the Aspire dashboard: a time line of spans from ingestion through pipeline, analyst, projections and response, with their names and durations." width="1440" height="860" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 2. One alert, from the post to the held response action, across five hosts. The gap before <code>TriageIncident</code> is the 10 seconds Sentra waits for an incident to go quiet.</figcaption>
+</figure>
+<p>Inside <code>TriageIncident</code>, each question the agent puts to the model is a <code>chat</code> span, and each lookup it makes is an <code>execute_tool</code> span, such as <code>execute_tool GetRecentSignIns</code>. Open a <code>chat</code> span to see the model and the tokens it used (<code>gen_ai.usage.input_tokens</code> and <code>gen_ai.usage.output_tokens</code>). This is how you find out whether a slow verdict was the model or a lookup. What the model was told and answered is not recorded: it names the tenant's users. These spans came after the screenshot above was taken, so they are not in it.</p>
+<p>Two kinds of red mark are expected:</p>
+<ul>
+  <li>A span with a red mark and the event <code>wolverine.no.handler</code>: a host read a message it has no use for. The Projection Worker reads every message on <code>sentra.incidents</code> but uses only two of them, and the Analyst API sees the response requests it does not act on. The message is dropped; nothing is lost.</li>
+  <li>An error log <code>Failed to process message ... TriageIncident</code> with a <code>DbUpdateConcurrencyException</code>: an alert joined the incident while the agent was judging it. The worker tries the triage again, up to three times; only if all fail is it a dead letter.</li>
+</ul>
+
+<h2>The pipeline in Grafana</h2>
+<p>Open the address of <code>grafana</code> from the dashboard; no sign-in is needed locally. Under <b>Dashboards</b>, the <b>Sentra</b> folder holds <b>Sentra pipeline</b>:</p>
+<figure class="picture">
+  <img src="images/13-grafana.jpg" alt="The Sentra pipeline dashboard in Grafana over the last ten minutes: alerts accepted per second, messages handled per second by host, consumer lag by consumer group, triage duration as median and 95th percentile, and verdicts per minute by verdict and who decided." width="1440" height="860" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 3. The Sentra pipeline dashboard after a few rounds of scenarios.</figcaption>
+</figure>
+<div class="table"><table>
+  <thead><tr><th>Panel</th><th>Shows</th><th>Worry when</th></tr></thead>
+  <tbody>
+    <tr><td>Alerts accepted per second</td><td>Alerts the Ingestion API announced.</td><td>It drops to zero while tenants are sending.</td></tr>
+    <tr><td>Messages handled per second, by host</td><td>How busy each host is.</td><td>One host stays at zero while others work.</td></tr>
+    <tr><td>Consumer lag, by consumer group</td><td>How many messages each worker still has to read.</td><td>It keeps growing: the worker is down or too slow.</td></tr>
+    <tr><td>Triage duration</td><td>How long the agent takes per incident, median and 95th percentile.</td><td>It nears the 90-second limit, after which rules decide.</td></tr>
+    <tr><td>Verdicts per minute</td><td>Verdicts by kind and by who decided.</td><td>Many are decided by the rules: the model is failing.</td></tr>
+  </tbody>
+</table></div>
+<p>The <b>Sentra consumer lag</b> alert fires when any worker is more than 20 messages behind for 20 seconds. It is listed under <b>Alerting</b>, <b>Alert rules</b>. It reads the lag from Kafka itself, so it fires even when the worker has stopped and reports nothing.</p>
+<figure class="picture">
+  <img src="images/14-grafana-alert.jpg" alt="Grafana's alert rule group Sentra pipeline in the folder Sentra, evaluated every 10 seconds, with one provisioned rule, Sentra consumer lag, in the normal state: Consumer group is n messages behind." width="1440" height="860" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 4. The lag alert, quiet while every worker keeps up.</figcaption>
+</figure>
+<p>Grafana keeps nothing between runs: the dashboard and the alert come from files in <code>observability/</code>, and the data starts afresh each time.</p>
+
+<h2>Dead letters</h2>
+<p>A message that keeps failing is tried again a few times, then set aside as a <b>dead letter</b>, so the messages behind it are not held up. Each host that reads from Kafka lists and replays its own: the Pipeline Worker, the Response Worker and the Analyst API.</p>
+<pre data-lang="PowerShell">$pipeline = 'http://localhost:51801'   # the address of "pipeline" in the Aspire dashboard
+Invoke-RestMethod "$pipeline/dead-letters"</pre>
+<p>An empty answer, <code>[]</code>, means nothing is waiting. Each dead letter has an <code>id</code>, the message, and the exception that stopped it. Once the cause is fixed, replay it; the host handles it as if it had just arrived:</p>
+<pre data-lang="PowerShell">Invoke-RestMethod -Method Post "$pipeline/dead-letters/<id>/replay"</pre>
+<p>With sign-in on, these calls need the <code>operator</code> role (<a href="tenants.html">Tenants and sign-in</a>).</p>
+
+<h2>Health</h2>
+<p>Every host answers <code>/health/live</code> (the process runs) and <code>/health/ready</code> (it can reach the database), without sign-in. A cluster uses them to restart a host or keep traffic away from it; you can open them in a browser to check one host.</p>

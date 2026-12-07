@@ -1,0 +1,45 @@
+<!--
+title: Send alerts from the command line
+order: 6
+summary: The simulator sends the same scenarios as the web app, from a terminal, for any tenant; or post an alert of your own.
+-->
+<p class="lead">The simulator is a small command-line program that sends a scenario's alerts to the Ingestion API: the same three scenarios as the web app's test alert panel. Use it from scripts, or for a tenant the web app does not offer.</p>
+
+<h2>Send a scenario</h2>
+<p>Take the Ingestion API's address from the Aspire dashboard (<code>ingestion</code>), then:</p>
+<pre data-lang="PowerShell">dotnet run --project src/Sentra.Simulator -- --tenant contoso --scenario phishing --url http://localhost:51799</pre>
+<pre data-lang="Output">phishing: A user opens a phishing mail, signs in on the fake page, and a mailbox rule starts forwarding their mail.
+  phishing-1: accepted
+  phishing-2: accepted
+  phishing-3: accepted</pre>
+<p>The incident appears in the web app's list for that tenant, as in <a href="incidents.html">chapter 2</a>.</p>
+
+<h2>Sending the same scenario again</h2>
+<p>Unlike the web app, the simulator gives each alert the same identifier every time. The Ingestion API keeps an alert once per tenant and identifier, so a second run changes nothing:</p>
+<pre data-lang="Output">  phishing-1: alreadyReceived
+  phishing-2: alreadyReceived
+  phishing-3: alreadyReceived</pre>
+<p>That is how a real alert source can retry safely. Use another tenant, or the web app, to send the scenario afresh.</p>
+
+<h2>Options</h2>
+<div class="table"><table>
+  <thead><tr><th>Option</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>--tenant</code></td><td>The tenant the alerts belong to. Any name works; the web app offers <code>contoso</code> and <code>fabrikam</code>.</td></tr>
+    <tr><td><code>--scenario</code></td><td><code>phishing</code>, <code>impossible-travel</code> or <code>false-positive</code>. A wrong name lists the right ones.</td></tr>
+    <tr><td><code>--url</code></td><td>The Ingestion API's address.</td></tr>
+    <tr><td><code>--token</code></td><td>An access token, when sign-in is on: see <a href="tenants.html">Tenants and sign-in</a>.</td></tr>
+  </tbody>
+</table></div>
+
+<h2>An alert of your own</h2>
+<p>Any program can send an alert the way the simulator does: one request to the Ingestion API.</p>
+<pre data-lang="PowerShell">$alert = @{
+    sourceAlertId = 'my-alert-1'          # your own id: sending it again is harmless
+    entity        = @{ kind = 'user'; id = 'carol@contoso.example' }   # kind: user or device
+    title         = 'Sign-in from an unfamiliar country'
+    severity      = 'medium'              # low, medium, high or critical
+    occurredAt    = (Get-Date).ToUniversalTime().ToString('o')
+} | ConvertTo-Json
+Invoke-RestMethod -Method Post http://localhost:51799/tenants/contoso/alerts -ContentType 'application/json' -Body $alert</pre>
+<p>The answer is <code>status: accepted</code>, or <code>alreadyReceived</code> for an identifier the tenant sent before. A missing or wrong field is refused with 400 and names the field.</p>
