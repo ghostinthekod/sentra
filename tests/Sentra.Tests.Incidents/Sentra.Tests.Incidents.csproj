@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.Kafka" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Confluent.Kafka" />
+    <PackageReference Include="WolverineFx.Kafka" />
+    <PackageReference Include="WolverineFx.RuntimeCompilation" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Incidents\Sentra.Incidents.Host\Sentra.Incidents.Host.csproj" />
+    <ProjectReference Include="..\..\src\Sentra.Simulator\Sentra.Simulator.csproj" />
+    <ProjectReference Include="..\..\src\Incidents\Sentra.Incidents.Evaluation\Sentra.Incidents.Evaluation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Shared/TestTokens.cs" Link="Shared/TestTokens.cs" />
+    <Compile Include="../Shared/OperatorEndpoints.cs" Link="Shared/OperatorEndpoints.cs" />
+    <Compile Include="../Shared/WorkerHttp.cs" Link="Shared/WorkerHttp.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>
