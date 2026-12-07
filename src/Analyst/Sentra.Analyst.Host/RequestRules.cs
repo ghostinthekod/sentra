@@ -16,21 +16,9 @@ internal static class RequestRules
         return errors;
     }
 
-    public static Dictionary<string, string[]> Broken(string tenantId, string? analyst)
+    public static Dictionary<string, string[]> Broken(string tenantId, string? outcome)
     {
         var errors = Broken(tenantId);
-
-        if (!AnalystId.IsValid(analyst))
-        {
-            errors["analyst"] = [$"An analyst id is not blank and has at most {AnalystId.MaxLength} characters."];
-        }
-
-        return errors;
-    }
-
-    public static Dictionary<string, string[]> Broken(string tenantId, string? analyst, string? outcome)
-    {
-        var errors = Broken(tenantId, analyst);
         if (OutcomeText.Parse(outcome) is null)
         {
             errors["outcome"] = [$"An outcome is '{OutcomeText.TruePositive}' or '{OutcomeText.FalsePositive}'."];

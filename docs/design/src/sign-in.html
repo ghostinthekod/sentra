@@ -4,7 +4,7 @@ kind: Design document
 status: draft
 updated: 2026-12-07
 module: Ingestion, Analyst, Projections
-adrs: 0007, 0013, 0024
+adrs: 0007, 0013, 0024, 0029
 up: system-overview.html
 -->
 <p class="lead">Analysts sign in to the web app with a Microsoft identity, and every call to a Sentra API carries an Entra ID access token. The APIs check the token and answer only for the tenants its app roles name: one role per tenant, <code>tenant:&lt;tenant id&gt;</code>, and <code>operator</code> for what belongs to no tenant. The trade-off: one policy covers analysts and applications alike, at the price of a new app role for each new tenant (ADR 0024).</p>
@@ -18,7 +18,7 @@ up: system-overview.html
   <li><b>Goal:</b> the Ingestion API takes an alert only from a caller whose roles name the tenant in the route, whether an analyst in the web app or an application such as the simulator with an app-only token.</li>
   <li><b>Goal:</b> a browser watches a tenant's live changes only if its token names the tenant.</li>
   <li><b>Goal:</b> local runs and the tests need no Entra directory; a deployment that forgets the settings is closed, not open.</li>
-  <li><b>Non-goal:</b> taking the analyst's name for claims, closes and approval decisions from the token. The request body still names the analyst.</li>
+  <li><b>Goal:</b> who claims, closes or decides is the person the token names in <code>preferred_username</code>, never a name in the request (ADR 0029). A token that names no user, such as the simulator's, may post alerts but not act as an analyst.</li>
   <li><b>Non-goal:</b> showing only the tenants the analyst may see in the web app's tenant picker; the APIs refuse the others.</li>
   <li><b>Non-goal:</b> creating the app registrations. That is done once by hand in the directory, as below.</li>
 </ul>

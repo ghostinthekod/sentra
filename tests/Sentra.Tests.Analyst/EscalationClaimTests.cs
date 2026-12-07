@@ -144,12 +144,10 @@ public sealed class EscalationClaimTests(AnalystApi api)
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    [Theory]
-    [InlineData("tenant-claim", " ")]
-    [InlineData("%20", Alice)]
-    public async Task A_claim_names_a_tenant_and_an_analyst(string tenantId, string analyst)
+    [Fact]
+    public async Task A_claim_names_a_tenant()
     {
-        using var response = await api.ClaimAsync(tenantId, Guid.CreateVersion7(), analyst, TestContext.Current.CancellationToken);
+        using var response = await api.ClaimAsync("%20", Guid.CreateVersion7(), Alice, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }

@@ -40,17 +40,21 @@ internal static class TestTokens
 
     public static string WithRoles(params string[] roles) => Signed(Key, roles);
 
+    /// <summary>A token of a person who signed in, named as Entra names a user in <c>preferred_username</c>, for these tenants.</summary>
+    public static string ForAnalyst(string analyst, params string[] tenantIds) =>
+        Signed(Key, [.. tenantIds.Select(tenant => $"tenant:{tenant}")], new() { ["preferred_username"] = analyst });
+
     /// <summary>A token like the others, but signed by a key the API does not trust.</summary>
     public static string SignedBySomeoneElse(params string[] tenantIds) =>
         Signed(SomeoneElsesKey, [.. tenantIds.Select(tenant => $"tenant:{tenant}")]);
 
-    private static string Signed(SecurityKey key, string[] roles) =>
+    private static string Signed(SecurityKey key, string[] roles, Dictionary<string, object>? more = null) =>
         new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = Issuer,
             Audience = Audience,
             Expires = DateTime.UtcNow.AddHours(1),
-            Claims = new Dictionary<string, object> { ["roles"] = roles, ["name"] = "Test analyst" },
+            Claims = new Dictionary<string, object>(more ?? []) { ["roles"] = roles, ["name"] = "Test analyst" },
             SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.RsaSha256),
         });
 

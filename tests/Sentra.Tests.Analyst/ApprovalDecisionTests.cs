@@ -95,13 +95,13 @@ public sealed class ApprovalDecisionTests(AnalystApi api)
     [Theory]
     [InlineData("")]
     [InlineData("  ")]
-    public async Task A_decision_names_its_analyst(string blank)
+    public async Task A_decision_needs_an_analyst_the_sign_in_names(string blank)
     {
         var ct = TestContext.Current.CancellationToken;
 
         using var approve = await api.ApproveAsync("tenant-blank-analyst", Guid.CreateVersion7(), blank, ct);
         using var reject = await api.RejectAsync("tenant-blank-analyst", Guid.CreateVersion7(), blank, ct);
 
-        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (approve.StatusCode, reject.StatusCode));
+        Assert.Equal((HttpStatusCode.Forbidden, HttpStatusCode.Forbidden), (approve.StatusCode, reject.StatusCode));
     }
 }

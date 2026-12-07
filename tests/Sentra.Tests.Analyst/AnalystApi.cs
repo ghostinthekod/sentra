@@ -161,10 +161,18 @@ public sealed class AnalystApi : IAsyncLifetime
         (await Client.GetFromJsonAsync<List<ListedEscalation>>($"/tenants/{tenantId}/escalations", ct))!;
 
     public Task<HttpResponseMessage> ClaimAsync(string tenantId, Guid escalationId, string analyst, CancellationToken ct) =>
-        Client.PostAsJsonAsync($"/tenants/{tenantId}/escalations/{escalationId}/claim", new { analyst }, ct);
+        PostAsAsync(analyst, tenantId, $"/tenants/{tenantId}/escalations/{escalationId}/claim", new { }, ct);
 
     public Task<HttpResponseMessage> CloseAsync(string tenantId, Guid escalationId, string analyst, string outcome, CancellationToken ct) =>
-        Client.PostAsJsonAsync($"/tenants/{tenantId}/escalations/{escalationId}/close", new { analyst, outcome }, ct);
+        PostAsAsync(analyst, tenantId, $"/tenants/{tenantId}/escalations/{escalationId}/close", new { outcome }, ct);
+
+    /// <summary>Posts as this analyst, signed in with the role of the tenant, as the web app does for whoever signed in.</summary>
+    public async Task<HttpResponseMessage> PostAsAsync(string analyst, string tenantId, string path, object body, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
+        request.Headers.Authorization = new("Bearer", TestTokens.ForAnalyst(analyst, Uri.UnescapeDataString(tenantId)));
+        return await Client.SendAsync(request, ct);
+    }
 
     /// <summary>Publishes that an incident about this user was escalated, waits until the API lists it, and returns it as listed.</summary>
     public Task<ListedEscalation> AnOpenEscalationAsync(string tenantId, string userId, CancellationToken ct) =>

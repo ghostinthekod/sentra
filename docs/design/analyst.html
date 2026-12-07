@@ -134,7 +134,7 @@
     <dt>Status</dt><dd><span class="status" data-status="draft">Draft</span></dd>
     <dt>Updated</dt><dd>2026-12-07</dd>
     <dt>Module</dt><dd>Analyst</dd>
-    <dt>ADRs</dt><dd><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0001-use-kafka-for-module-events.md">0001</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0002-use-wolverine-for-messaging.md">0002</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0007-isolate-tenants-in-a-shared-database.md">0007</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0009-give-each-domain-its-own-tenant-id.md">0009</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0010-handlers-commit-through-a-unit-of-work-port.md">0010</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0011-keep-escalations-in-an-analyst-module.md">0011</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0012-endpoints-call-use-cases-and-answer-a-conflict.md">0012</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0013-a-host-lists-and-replays-its-own-dead-letters.md">0013</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0015-run-approval-as-handlers-on-the-response-action.md">0015</a></dd>
+    <dt>ADRs</dt><dd><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0001-use-kafka-for-module-events.md">0001</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0002-use-wolverine-for-messaging.md">0002</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0007-isolate-tenants-in-a-shared-database.md">0007</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0009-give-each-domain-its-own-tenant-id.md">0009</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0010-handlers-commit-through-a-unit-of-work-port.md">0010</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0011-keep-escalations-in-an-analyst-module.md">0011</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0012-endpoints-call-use-cases-and-answer-a-conflict.md">0012</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0013-a-host-lists-and-replays-its-own-dead-letters.md">0013</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0015-run-approval-as-handlers-on-the-response-action.md">0015</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0029-name-the-analyst-from-the-sign-in.md">0029</a></dd>
   </dl>
 </aside>
 
@@ -164,7 +164,7 @@
 <ul>
   <li>Handing a claimed escalation to a colleague, or reopening a closed one.</li>
   <li>A reaction to <code>EscalationClosed</code>: nothing consumes it yet.</li>
-  <li>Naming the analyst from the token. Since analysts sign in (<a href="./sign-in.html">sign-in</a>, ADR 0024) the API answers only for the tenants the caller's roles name, but the analyst who claims or closes is still the one the request body names.</li>
+  <li>Who the analyst is, on a run without sign-in: every caller is "analyst on a local run" (ADR 0029).</li>
   <li>The dead letters of the other hosts: this API lists and replays only its own, and each worker serves its own (ADR 0013, 0026).</li>
   <li>Approving or rejecting a held response action: this module does it too, described in the <a href="./approval.html">approval</a> page.</li>
   <li>The live incident list and the tenant metrics: see the <a href="./incident-list.html">incident list</a> and <a href="./projection-worker.html">Projection Worker</a> pages.</li>
@@ -467,7 +467,7 @@
   <li>The reason of a dead letter is the exception's message, which can carry a tenant's data to whoever may call <code>/dead-letters</code>; only the <code>operator</code> role may call it (ADR 0024, 0026).</li>
   <li>The dead-letter list reads everything at once. Enough while dead letters are rare; a flood needs paging.</li>
   <li>Replay after an unclean stop of a host was not tested; the spike saw replay stall behind a leftover node record (ADR 0002).</li>
-  <li>The analyst in the request body is taken on trust: a signed-in analyst of a tenant can claim or close under any name. Taking the name from the token is left open (ADR 0024).</li>
+  <li>The analyst who claims or closes is the one the token names in <code>preferred_username</code> (ADR 0029). <b>Assumption:</b> Entra puts that claim in the access tokens the web app gets without extra setup; not yet checked against a real directory.</li>
   <li>The outcomes true positive and false positive are a first vocabulary; the glossary in <code>CLAUDE.md</code> does not name them yet.</li>
   <li>The escalation does not follow the incident: if a later verdict is malicious or benign, the escalation stays open with the first verdict's reasons. Whether it should close or update itself is open.</li>
   <li>The list has no paging. Enough for a handful of open escalations per tenant; revisit with volume.</li>

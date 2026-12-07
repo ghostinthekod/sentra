@@ -11,14 +11,16 @@ import { detailOf, incident } from './testing/incidents';
 
 /** The app on fake APIs and a feed the test drives by hand. */
 function opened(
-  listed: Record<string, Incident[]> = {},
+  listed: Record<string, Incident[] | 'fails' | 'waits'> = {},
   ingestionAnswers = () => ({ status: 202, body: { status: 'accepted' } }),
   details: Record<string, IncidentDetail | 'fails'> = {},
 ) {
   const [tenantOf, incidentOf] = [(call: Call) => call.path.split('/')[4]!, (call: Call) => call.path.split('/')[6]];
   const detailAnswer = (id: string) =>
     details[id] === 'fails' ? { status: 500 } : details[id] ? { body: details[id] } : { status: 404 };
-  const analyst = fakeApi(call => (incidentOf(call) ? detailAnswer(incidentOf(call)!) : { body: listed[tenantOf(call)] ?? [] }));
+  const listAnswer = (list: Incident[] | 'fails' | 'waits' = []) =>
+    list === 'fails' ? { status: 500 } : list === 'waits' ? new Promise<never>(() => {}) : { body: list };
+  const analyst = fakeApi(call => (incidentOf(call) ? detailAnswer(incidentOf(call)!) : listAnswer(listed[tenantOf(call)])));
   const ingestion = fakeApi(ingestionAnswers);
   const feeds: { tenantId: string; listener: FeedListener<Incident>; stopped: boolean }[] = [];
   render(
@@ -64,6 +66,48 @@ describe('the app', () => {
       ['user alice@contoso.example', 'closed', 'suspicious (62%)', 'false-positive'],
       ['device srv-backup-01', 'open', '', ''],
     ]);
+  });
+
+  it('says the incident list is loading, not that there are no incidents, until the API answers', async () => {
+    const { tell } = opened({ contoso: 'waits' });
+
+    tell(feed => feed.joined());
+
+    expect(await screen.findByText('Loading the incident list…')).toBeInTheDocument();
+    expect(screen.queryByText('No incidents yet.')).not.toBeInTheDocument();
+  });
+
+  it('says when the incident list cannot be loaded, not that there are no incidents', async () => {
+    const { tell } = opened({ contoso: 'fails' });
+
+    tell(feed => feed.joined());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The incident list could not be loaded. Trying again…');
+    expect(screen.queryByText('No incidents yet.')).not.toBeInTheDocument();
+  });
+
+  it('shows the incidents in place of the failure once loading again succeeds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const listed: Record<string, Incident[] | 'fails'> = { contoso: 'fails' };
+    const { tell } = opened(listed);
+    tell(feed => feed.joined());
+    await screen.findByRole('alert');
+
+    listed.contoso = [incident('a')];
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+
+    expect(await screen.findByText('alice@contoso.example')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it('says there are no incidents once the API answered with none', async () => {
+    const { tell } = opened({ contoso: [] });
+
+    tell(feed => feed.joined());
+
+    expect(await screen.findByText('No incidents yet.')).toBeInTheDocument();
+    expect(screen.queryByText('Loading the incident list…')).not.toBeInTheDocument();
   });
 
   it('counts the incidents in each state, and keeps the count as the feed tells of changes', async () => {
@@ -133,13 +177,15 @@ describe('the app', () => {
 
   it('says how the live connection is doing', () => {
     const { tell } = opened();
-    expect(screen.getByRole('status')).toHaveTextContent('Connecting');
+    // The list's loading note is a status too, so the connection's is told apart by what it says.
+    const statuses = () => screen.getAllByRole('status').map(status => status.textContent);
+    expect(statuses()).toContain('Connecting…');
 
     tell(feed => feed.status('live'));
-    expect(screen.getByRole('status')).toHaveTextContent('Live');
+    expect(statuses()).toContain('Live');
 
     tell(feed => feed.status('reconnecting'));
-    expect(screen.getByRole('status')).toHaveTextContent('Reconnecting');
+    expect(statuses()).toContain('Reconnecting…');
   });
 });
 

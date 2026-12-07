@@ -148,7 +148,7 @@
   <li>The Analyst API lists a tenant's actions awaiting approval and takes approvals and rejections (<a href="./approval.html">approval design</a>). It does not know when an action expires: <code>ResponseActionHeld</code> carries no deadline.</li>
   <li>The Response Worker sets the deadline when it holds an action (requested time plus the guardrail policy's approval time limit) and expires the action then (ADR 0015).</li>
   <li>The web app already keeps the incident list live over SignalR (<a href="./incident-list.html">incident list</a>): load the list, then apply what the hub pushes, and load again after a dropped connection.</li>
-  <li>Analysts sign in (<a href="./sign-in.html">sign-in</a>), but a decision still names its analyst in the request body.</li>
+  <li>Naming the analyst in the screen: a decision sends no name, and the API takes it from the sign-in (<a href="./sign-in.html">sign-in</a>, ADR 0029).</li>
 </ul>
 
 <h2>Goals and non-goals</h2>

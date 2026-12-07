@@ -1,4 +1,5 @@
 import { FeedStatusBadge } from '../live/FeedStatusBadge';
+import { ListLoadNote, type ListLoadTexts } from '../live/ListLoadNote';
 import type { LiveListView } from '../live/liveList';
 import type { Decision } from './decide';
 import type { HeldAction } from './heldActionList';
@@ -11,8 +12,14 @@ type Props = LiveListView<HeldAction> & {
   decide: (actionId: string, decision: Decision) => void;
 };
 
+const texts: ListLoadTexts = {
+  loading: 'Loading the actions awaiting approval…',
+  unanswered: 'The actions awaiting approval could not be loaded. Trying again…',
+  none: 'No actions wait for a decision.',
+};
+
 /** The tenant's response actions held for an analyst's decision. */
-export function ApprovalsTable({ items, status, now, decisionOn, decide }: Props) {
+export function ApprovalsTable({ items, status, load, now, decisionOn, decide }: Props) {
   return (
     <section aria-labelledby="approvals-heading">
       <header className="section-header">
@@ -42,7 +49,7 @@ export function ApprovalsTable({ items, status, now, decisionOn, decide }: Props
           ))}
         </tbody>
       </table>
-      {items.length === 0 && <p className="empty">No actions wait for a decision.</p>}
+      <ListLoadNote load={load} isEmpty={items.length === 0} texts={texts} />
     </section>
   );
 }

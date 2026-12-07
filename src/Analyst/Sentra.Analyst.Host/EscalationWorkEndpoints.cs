@@ -1,15 +1,15 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.Options;
 using Sentra.Analyst.Application;
 using Sentra.Analyst.Domain;
+using Sentra.ServiceDefaults;
 
 namespace Sentra.Analyst.Host;
 
-/// <summary>The analyst is named in the request until analysts sign in (ticket 28).</summary>
-internal sealed record ClaimRequest(string? Analyst);
+internal sealed record CloseRequest(string? Outcome);
 
-internal sealed record CloseRequest(string? Analyst, string? Outcome);
-
-/// <summary>What an analyst does with an escalation: claim it, close it.</summary>
+/// <summary>What an analyst does with an escalation: claim it, close it. The analyst is the person who signed in.</summary>
 internal static class EscalationWorkEndpoints
 {
     public static IEndpointRouteBuilder MapEscalationWorkEndpoints(this IEndpointRouteBuilder routes)
@@ -20,16 +20,21 @@ internal static class EscalationWorkEndpoints
         return routes;
     }
 
-    private static async Task<Results<NoContent, NotFound, ProblemHttpResult, ValidationProblem>> ClaimAsync(
-        string tenantId, Guid escalationId, ClaimRequest request, ClaimEscalationUseCase claim, CancellationToken ct)
+    private static async Task<Results<NoContent, NotFound, ForbidHttpResult, ProblemHttpResult, ValidationProblem>> ClaimAsync(
+        string tenantId, Guid escalationId, ClaimsPrincipal user, IOptions<SignInOptions> signIn, ClaimEscalationUseCase claim, CancellationToken ct)
     {
-        var errors = RequestRules.Broken(tenantId, request.Analyst);
+        var errors = RequestRules.Broken(tenantId);
         if (errors.Count > 0)
         {
             return TypedResults.ValidationProblem(errors);
         }
 
-        var answer = await claim.ExecuteAsync(new TenantId(tenantId), new EscalationId(escalationId), new AnalystId(request.Analyst!), ct);
+        if (SignedInAnalyst.Of(user, signIn.Value) is not { } analyst)
+        {
+            return TypedResults.Forbid();
+        }
+
+        var answer = await claim.ExecuteAsync(new TenantId(tenantId), new EscalationId(escalationId), analyst, ct);
         return answer switch
         {
             null => TypedResults.NotFound(),
@@ -38,17 +43,22 @@ internal static class EscalationWorkEndpoints
         };
     }
 
-    private static async Task<Results<NoContent, NotFound, ProblemHttpResult, ValidationProblem>> CloseAsync(
-        string tenantId, Guid escalationId, CloseRequest request, CloseEscalationUseCase close, CancellationToken ct)
+    private static async Task<Results<NoContent, NotFound, ForbidHttpResult, ProblemHttpResult, ValidationProblem>> CloseAsync(
+        string tenantId, Guid escalationId, CloseRequest request, ClaimsPrincipal user, IOptions<SignInOptions> signIn,
+        CloseEscalationUseCase close, CancellationToken ct)
     {
-        var errors = RequestRules.Broken(tenantId, request.Analyst, request.Outcome);
-        if (errors.Count > 0)
+        var errors = RequestRules.Broken(tenantId, request.Outcome);
+        if (errors.Count > 0 || OutcomeText.Parse(request.Outcome) is not { } outcome)
         {
             return TypedResults.ValidationProblem(errors);
         }
 
-        var result = await close.ExecuteAsync(
-            new TenantId(tenantId), new EscalationId(escalationId), new AnalystId(request.Analyst!), OutcomeText.Parse(request.Outcome)!.Value, ct);
+        if (SignedInAnalyst.Of(user, signIn.Value) is not { } analyst)
+        {
+            return TypedResults.Forbid();
+        }
+
+        var result = await close.ExecuteAsync(new TenantId(tenantId), new EscalationId(escalationId), analyst, outcome, ct);
         return result switch
         {
             null => TypedResults.NotFound(),

@@ -134,7 +134,7 @@
     <dt>Status</dt><dd><span class="status" data-status="draft">Draft</span></dd>
     <dt>Updated</dt><dd>2026-12-07</dd>
     <dt>Module</dt><dd>Ingestion, Analyst, Projections</dd>
-    <dt>ADRs</dt><dd><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0007-isolate-tenants-in-a-shared-database.md">0007</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0013-a-host-lists-and-replays-its-own-dead-letters.md">0013</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0024-grant-tenants-through-entra-app-roles.md">0024</a></dd>
+    <dt>ADRs</dt><dd><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0007-isolate-tenants-in-a-shared-database.md">0007</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0013-a-host-lists-and-replays-its-own-dead-letters.md">0013</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0024-grant-tenants-through-entra-app-roles.md">0024</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0029-name-the-analyst-from-the-sign-in.md">0029</a></dd>
   </dl>
 </aside>
 
@@ -152,7 +152,7 @@
   <li><b>Goal:</b> the Ingestion API takes an alert only from a caller whose roles name the tenant in the route, whether an analyst in the web app or an application such as the simulator with an app-only token.</li>
   <li><b>Goal:</b> a browser watches a tenant's live changes only if its token names the tenant.</li>
   <li><b>Goal:</b> local runs and the tests need no Entra directory; a deployment that forgets the settings is closed, not open.</li>
-  <li><b>Non-goal:</b> taking the analyst's name for claims, closes and approval decisions from the token. The request body still names the analyst.</li>
+  <li><b>Goal:</b> who claims, closes or decides is the person the token names in <code>preferred_username</code>, never a name in the request (ADR 0029). A token that names no user, such as the simulator's, may post alerts but not act as an analyst.</li>
   <li><b>Non-goal:</b> showing only the tenants the analyst may see in the web app's tenant picker; the APIs refuse the others.</li>
   <li><b>Non-goal:</b> creating the app registrations. That is done once by hand in the directory, as below.</li>
 </ul>

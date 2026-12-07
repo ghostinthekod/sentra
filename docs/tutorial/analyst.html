@@ -269,10 +269,10 @@
   <tbody>
     <tr><td><code>GET /tenants/{tenantId}/incidents</code></td><td><code>IncidentEndpoints.cs</code></td><td>The newest 100 incidents of a tenant with state, verdict, confidence and outcome.</td></tr>
     <tr><td><code>GET /tenants/{tenantId}/escalations</code></td><td><code>EscalationEndpoints.cs</code></td><td>The tenant's open escalations with reasons and who claimed them.</td></tr>
-    <tr><td><code>POST .../escalations/{id}/claim</code></td><td><code>EscalationWorkEndpoints.cs</code></td><td>Body <code>{ analyst }</code>. Calls <code>ClaimEscalationUseCase</code>.</td></tr>
-    <tr><td><code>POST .../escalations/{id}/close</code></td><td><code>EscalationWorkEndpoints.cs</code></td><td>Body <code>{ analyst, outcome }</code> with outcome <code>true-positive</code> or <code>false-positive</code>. Calls <code>CloseEscalationUseCase</code>.</td></tr>
+    <tr><td><code>POST .../escalations/{id}/claim</code></td><td><code>EscalationWorkEndpoints.cs</code></td><td>No body: the analyst is whoever signed in (<code>SignedInAnalyst</code>). Calls <code>ClaimEscalationUseCase</code>.</td></tr>
+    <tr><td><code>POST .../escalations/{id}/close</code></td><td><code>EscalationWorkEndpoints.cs</code></td><td>Body <code>{ outcome }</code> with outcome <code>true-positive</code> or <code>false-positive</code>. Calls <code>CloseEscalationUseCase</code>.</td></tr>
     <tr><td><code>GET /tenants/{tenantId}/response-actions</code></td><td><code>ApprovalEndpoints.cs</code></td><td>The held actions still awaiting a decision, longest-waiting first.</td></tr>
-    <tr><td><code>POST .../response-actions/{id}/approve</code><br><code>POST .../response-actions/{id}/reject</code></td><td><code>ApprovalDecisionEndpoints.cs</code></td><td>Body <code>{ analyst }</code>. Calls <code>DecideApprovalUseCase</code>.</td></tr>
+    <tr><td><code>POST .../response-actions/{id}/approve</code><br><code>POST .../response-actions/{id}/reject</code></td><td><code>ApprovalDecisionEndpoints.cs</code></td><td>No body: the analyst is whoever signed in. Calls <code>DecideApprovalUseCase</code>.</td></tr>
     <tr><td><code>GET /dead-letters</code><br><code>POST /dead-letters/{id}/replay</code></td><td><code>DeadLetterEndpoints.cs</code> in the shared <code>Sentra.DeadLetters</code></td><td>Lists the messages this host set aside, and replays one, for an operator only. Every host that listens to Kafka maps the same endpoints (ADR 0013, 0026).</td></tr>
     <tr><td><code>/hubs/incidents</code></td><td><code>IncidentsHub.cs</code></td><td>The SignalR hub for the live incident list.</td></tr>
     <tr><td><code>GET /openapi/v1.json</code></td><td>service defaults</td><td>The API description the web app's types are generated from.</td></tr>
@@ -283,12 +283,13 @@
   <thead><tr><th>Status</th><th>When</th></tr></thead>
   <tbody>
     <tr><td>204 No Content</td><td>The claim, close or decision was applied.</td></tr>
-    <tr><td>400 with a validation problem</td><td>The tenant id, analyst or outcome is missing or malformed (<code>RequestRules.cs</code>).</td></tr>
+    <tr><td>400 with a validation problem</td><td>The tenant id or outcome is missing or malformed (<code>RequestRules.cs</code>).</td></tr>
+    <tr><td>403 Forbidden</td><td>The token names no person, as an application's token does: only a person claims, closes or decides (<code>SignedInAnalyst.cs</code>).</td></tr>
     <tr><td>404 Not Found</td><td>This tenant has no such escalation or action.</td></tr>
     <tr><td>409 Conflict with a problem body</td><td>The domain refused: already claimed by someone else, already closed, already decided, expired (<code>Refusals.cs</code>).</td></tr>
   </tbody>
 </table></div>
-<p>Every route needs an Entra ID access token whose app roles name the tenant in the path (<code>tenant:contoso</code>); the dead letters need the <code>operator</code> role (ADR 0024). The analyst's name still travels in the request body: the token decides which tenant, not who the analyst is. A local run turns sign-in off with <code>Authentication:Enabled=false</code>.</p>
+<p>Every route needs an Entra ID access token whose app roles name the tenant in the path (<code>tenant:contoso</code>); the dead letters need the <code>operator</code> role (ADR 0024). The token also says who the analyst is: <code>SignedInAnalyst</code> reads its <code>preferred_username</code> claim, and a name in the request body counts for nothing (ADR 0029). A local run turns sign-in off with <code>Authentication:Enabled=false</code>, and then every caller is "analyst on a local run".</p>
 
 <h2>Two analysts at once</h2>
 <p>Two analysts can click "claim" on the same escalation in the same second. The use cases handle it without a lock. Read <code>ClaimEscalationUseCase</code>:</p>

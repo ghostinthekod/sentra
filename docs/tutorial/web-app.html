@@ -294,7 +294,7 @@
     <tr><td>See dead letters and replay one</td><td><code>GET /dead-letters</code>, <code>POST /dead-letters/{id}/replay</code></td><td><a href="messaging.html">How modules communicate</a></td></tr>
   </tbody>
 </table></div>
-<p>So today an escalated incident turns <code>closed</code> in the list when someone closes it through the API, and a held action waits in the API until it is decided or expires. The analyst signs in with Entra ID, but a decision still names a fixed analyst in the request body, and the tenant comes from the picker; the API refuses a tenant the analyst's roles do not name.</p>
+<p>So today an escalated incident turns <code>closed</code> in the list when someone closes it through the API, and a held action waits in the API until it is decided or expires. The analyst signs in with Entra ID, and the API takes the analyst's name from that sign-in, not from the request; the tenant comes from the picker; the API refuses a tenant the analyst's roles do not name.</p>
 
 <h2>How the page gets its data</h2>
 <ol class="steps">

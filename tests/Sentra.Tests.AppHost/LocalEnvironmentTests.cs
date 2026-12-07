@@ -173,7 +173,7 @@ public sealed class LocalEnvironmentTests
         using var analyst = app.CreateHttpClient("analyst");
         var held = await HeldActionOnAsync(analyst, "tenant-approves", device, timeout.Token);
         using var approved = await analyst.PostAsJsonAsync(
-            $"/tenants/tenant-approves/response-actions/{held.Id}/approve", new { analyst = "alice@sentra.example" }, timeout.Token);
+            $"/tenants/tenant-approves/response-actions/{held.Id}/approve", new { }, timeout.Token);
         Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
 
         var database = await app.GetConnectionStringAsync("sentra", timeout.Token);

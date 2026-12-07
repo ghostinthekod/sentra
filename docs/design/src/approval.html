@@ -4,7 +4,7 @@ kind: Design document
 status: draft
 updated: 2026-12-07
 module: Analyst, Response
-adrs: 0001, 0002, 0007, 0010, 0012, 0014, 0015
+adrs: 0001, 0002, 0007, 0010, 0012, 0014, 0015, 0029
 up: response-worker.html
 -->
 <p class="lead">A response action that the guardrail policy holds waits for a human. The Analyst API learns of it from <code>ResponseActionHeld</code>, shows it in the tenant's list of actions awaiting approval, and records the analyst's approval or rejection as the event <code>ApprovalDecided</code>. The Response Worker applies that event to the <code>ResponseAction</code>: approved, or blocked. If no analyst decides within the tenant's approval time limit, the worker expires the action itself. The main trade-off: each module keeps its own record of the action, so the analyst's list and the action itself agree a moment late, and only through messages.</p>
@@ -25,7 +25,7 @@ up: response-worker.html
 <p>Not in this step:</p>
 <ul>
   <li>Running an approved action, and the audit log of who decided: see the <a href="./execution.html">execution</a> page.</li>
-  <li>Naming the analyst from the token: the caller signs in and must hold the tenant's role (<a href="./sign-in.html">sign-in</a>), but the request body still names the analyst.</li>
+  <li>An application deciding: only a person decides. The analyst is the one the token names (<a href="./sign-in.html">sign-in</a>, ADR 0029), and a token that names no user is refused.</li>
 </ul>
 
 <h2>Structure</h2>
@@ -121,7 +121,7 @@ up: response-worker.html
   <li>A held action stored before the approval timeout existed has no deadline and no scheduled command, so it never expires. Nothing is deployed yet; a deployed system would need a one-off command per such action.</li>
   <li>The one-hour limit of a tenant without a policy is a first value, not a product decision.</li>
   <li>The analyst's list does not show the deadline yet.</li>
-  <li>The analyst in the request body is taken on trust: a signed-in analyst of a tenant can approve under any name. Taking the name from the token is left open (ADR 0024).</li>
+  <li>The analyst who decides is the one the token names in <code>preferred_username</code> (ADR 0029). <b>Assumption:</b> Entra puts that claim in the access tokens the web app gets without extra setup; not yet checked against a real directory.</li>
   <li>Who decided, and when, is in the worker's audit log: see <a href="./execution.html">execution</a>.</li>
   <li>Two replicas of the Response Worker never handle decisions on one action at once, because both decisions share a partition. The race with the timeout is settled by the version column (ADR 0015).</li>
   <li>The glossary in <code>CLAUDE.md</code> has "response action" and "held for approval", which <code>HeldResponseAction</code> is built from. The analyst's decision is the glossary's "approval decision": approved or rejected; a rejected action is blocked.</li>

@@ -200,7 +200,7 @@
   <figcaption>Figure 2. Approved. The row stays until the list is loaded again, which lists only actions still waiting.</figcaption>
 </figure>
 <p>An approved action is carried out by the Response Worker's executor. In a local run that is a simulated executor: it records what it was asked to do and changes nothing real. Each step of the action goes to the tenant's audit log: who held, approved or rejected it, and whether it was executed or failed. The web app does not show the audit log yet.</p>
-<div class="note">Every decision from the web app is made by <code>analyst in the web app</code>: the API takes the analyst's name from the request, and the web app sends a fixed one, even when you are signed in.</div>
+<div class="note">The API records the analyst you signed in as. On a local run nobody signs in, so every decision is made by <code>analyst on a local run</code>. The picture above was taken before that, when the web app sent the fixed name <code>analyst in the web app</code>.</div>
 
 <h2>When time runs out</h2>
 <p>At zero the buttons turn off and the row shows the action as <b>expired</b>: it will not run. A decision that reaches the Response Worker after the deadline is refused there too, so a late approval never runs an action.</p>

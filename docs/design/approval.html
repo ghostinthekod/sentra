@@ -134,7 +134,7 @@
     <dt>Status</dt><dd><span class="status" data-status="draft">Draft</span></dd>
     <dt>Updated</dt><dd>2026-12-07</dd>
     <dt>Module</dt><dd>Analyst, Response</dd>
-    <dt>ADRs</dt><dd><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0001-use-kafka-for-module-events.md">0001</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0002-use-wolverine-for-messaging.md">0002</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0007-isolate-tenants-in-a-shared-database.md">0007</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0010-handlers-commit-through-a-unit-of-work-port.md">0010</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0012-endpoints-call-use-cases-and-answer-a-conflict.md">0012</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0014-keep-shared-looking-types-as-a-copy-per-module.md">0014</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0015-run-approval-as-handlers-on-the-response-action.md">0015</a></dd>
+    <dt>ADRs</dt><dd><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0001-use-kafka-for-module-events.md">0001</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0002-use-wolverine-for-messaging.md">0002</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0007-isolate-tenants-in-a-shared-database.md">0007</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0010-handlers-commit-through-a-unit-of-work-port.md">0010</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0012-endpoints-call-use-cases-and-answer-a-conflict.md">0012</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0014-keep-shared-looking-types-as-a-copy-per-module.md">0014</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0015-run-approval-as-handlers-on-the-response-action.md">0015</a>, <a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0029-name-the-analyst-from-the-sign-in.md">0029</a></dd>
   </dl>
 </aside>
 
@@ -159,7 +159,7 @@
 <p>Not in this step:</p>
 <ul>
   <li>Running an approved action, and the audit log of who decided: see the <a href="./execution.html">execution</a> page.</li>
-  <li>Naming the analyst from the token: the caller signs in and must hold the tenant's role (<a href="./sign-in.html">sign-in</a>), but the request body still names the analyst.</li>
+  <li>An application deciding: only a person decides. The analyst is the one the token names (<a href="./sign-in.html">sign-in</a>, ADR 0029), and a token that names no user is refused.</li>
 </ul>
 
 <h2>Structure</h2>
@@ -495,7 +495,7 @@
   <li>A held action stored before the approval timeout existed has no deadline and no scheduled command, so it never expires. Nothing is deployed yet; a deployed system would need a one-off command per such action.</li>
   <li>The one-hour limit of a tenant without a policy is a first value, not a product decision.</li>
   <li>The analyst's list does not show the deadline yet.</li>
-  <li>The analyst in the request body is taken on trust: a signed-in analyst of a tenant can approve under any name. Taking the name from the token is left open (ADR 0024).</li>
+  <li>The analyst who decides is the one the token names in <code>preferred_username</code> (ADR 0029). <b>Assumption:</b> Entra puts that claim in the access tokens the web app gets without extra setup; not yet checked against a real directory.</li>
   <li>Who decided, and when, is in the worker's audit log: see <a href="./execution.html">execution</a>.</li>
   <li>Two replicas of the Response Worker never handle decisions on one action at once, because both decisions share a partition. The race with the timeout is settled by the version column (ADR 0015).</li>
   <li>The glossary in <code>CLAUDE.md</code> has "response action" and "held for approval", which <code>HeldResponseAction</code> is built from. The analyst's decision is the glossary's "approval decision": approved or rejected; a rejected action is blocked.</li>

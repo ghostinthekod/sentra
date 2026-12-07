@@ -1,4 +1,5 @@
 import { FeedStatusBadge } from '../live/FeedStatusBadge';
+import { ListLoadNote, type ListLoadTexts } from '../live/ListLoadNote';
 import type { LiveListView } from '../live/liveList';
 import { incidentAddress } from '../navigation/screens';
 import { timeOfDay } from '../timeOfDay';
@@ -6,8 +7,14 @@ import type { Incident } from './incidentList';
 import { ConfidenceBar } from './Confidence';
 import { verdictText } from './verdictText';
 
+const texts: ListLoadTexts = {
+  loading: 'Loading the incident list…',
+  unanswered: 'The incident list could not be loaded. Trying again…',
+  none: 'No incidents yet.',
+};
+
 /** A tenant's incidents, newest first, each linking to its detail. */
-export function IncidentTable({ items: incidents, status }: LiveListView<Incident>) {
+export function IncidentTable({ items: incidents, status, load }: LiveListView<Incident>) {
   return (
     <section aria-labelledby="incidents-heading">
       <header className="section-header">
@@ -49,7 +56,7 @@ export function IncidentTable({ items: incidents, status }: LiveListView<Inciden
           ))}
         </tbody>
       </table>
-      {incidents.length === 0 && <p className="empty">No incidents yet.</p>}
+      <ListLoadNote load={load} isEmpty={incidents.length === 0} texts={texts} />
     </section>
   );
 }

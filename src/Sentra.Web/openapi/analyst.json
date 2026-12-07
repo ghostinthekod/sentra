@@ -71,16 +71,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ClaimRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "204": {
             "description": "No Content"
@@ -221,16 +211,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DecisionRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "204": {
             "description": "No Content"
@@ -275,16 +255,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DecisionRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "204": {
             "description": "No Content"
@@ -491,33 +461,12 @@
   },
   "components": {
     "schemas": {
-      "ClaimRequest": {
-        "required": [
-          "analyst"
-        ],
-        "type": "object",
-        "properties": {
-          "analyst": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "CloseRequest": {
         "required": [
-          "analyst",
           "outcome"
         ],
         "type": "object",
         "properties": {
-          "analyst": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "outcome": {
             "type": [
               "null",
@@ -552,20 +501,6 @@
           "sentAt": {
             "type": "string",
             "format": "date-time"
-          }
-        }
-      },
-      "DecisionRequest": {
-        "required": [
-          "analyst"
-        ],
-        "type": "object",
-        "properties": {
-          "analyst": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },

@@ -94,10 +94,10 @@ internal static class ApprovalApi
     }
 
     public static Task<HttpResponseMessage> ApproveAsync(this AnalystApi api, string tenantId, Guid actionId, string analyst, CancellationToken ct) =>
-        api.Client.PostAsJsonAsync($"/tenants/{tenantId}/response-actions/{actionId}/approve", new { analyst }, ct);
+        api.PostAsAsync(analyst, tenantId, $"/tenants/{tenantId}/response-actions/{actionId}/approve", new { }, ct);
 
     public static Task<HttpResponseMessage> RejectAsync(this AnalystApi api, string tenantId, Guid actionId, string analyst, CancellationToken ct) =>
-        api.Client.PostAsJsonAsync($"/tenants/{tenantId}/response-actions/{actionId}/reject", new { analyst }, ct);
+        api.PostAsAsync(analyst, tenantId, $"/tenants/{tenantId}/response-actions/{actionId}/reject", new { }, ct);
 
     /// <summary>
     /// Every decision on this action that reached the topic. Waits for the first, then long enough for a second one,

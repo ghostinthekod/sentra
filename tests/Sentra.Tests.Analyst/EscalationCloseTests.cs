@@ -117,9 +117,8 @@ public sealed class EscalationCloseTests(AnalystApi api)
 
     [Theory]
     [InlineData("tenant-close", Alice, "maybe")]
-    [InlineData("tenant-close", " ", "true-positive")]
     [InlineData("%20", Alice, "true-positive")]
-    public async Task Closing_names_a_tenant_an_analyst_and_an_outcome_the_api_knows(string tenantId, string analyst, string outcome)
+    public async Task Closing_names_a_tenant_and_an_outcome_the_api_knows(string tenantId, string analyst, string outcome)
     {
         using var response = await api.CloseAsync(tenantId, Guid.CreateVersion7(), analyst, outcome, TestContext.Current.CancellationToken);
 

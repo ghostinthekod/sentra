@@ -11,9 +11,13 @@ import type { HeldAction } from './heldActionList';
 type Answer = { status?: number; body?: unknown };
 
 /** The app on its approvals screen, on a fake API, a feed and a clock the test drives by hand. */
-async function approvalsOf(held: HeldAction[], decide: (call: Call) => Answer | Promise<Answer> = () => ({ status: 204 })) {
+async function approvalsOf(
+  held: HeldAction[] | 'fails' | 'waits',
+  decide: (call: Call) => Answer | Promise<Answer> = () => ({ status: 204 }),
+) {
   const clock = { now: new Date('2026-12-06T10:00:00Z'), ticks: [] as (() => void)[] };
-  const analyst = fakeApi(call => (call.method === 'POST' ? decide(call) : call.path.endsWith('/response-actions') ? { body: held } : { body: [] }));
+  const heldAnswer = () => (held === 'fails' ? { status: 500 } : held === 'waits' ? new Promise<never>(() => {}) : { body: held });
+  const analyst = fakeApi(call => (call.method === 'POST' ? decide(call) : call.path.endsWith('/response-actions') ? heldAnswer() : { body: [] }));
   const feeds: FeedListener<HeldAction>[] = [];
   render(
     <App
@@ -52,6 +56,27 @@ afterEach(() => {
 });
 
 describe('the approvals', () => {
+  it('says the held actions are loading, not that none wait, until the API answers', async () => {
+    await approvalsOf('waits');
+
+    expect(await screen.findByText('Loading the actions awaiting approval…')).toBeInTheDocument();
+    expect(screen.queryByText('No actions wait for a decision.')).not.toBeInTheDocument();
+  });
+
+  it('says when the held actions cannot be loaded, not that none wait', async () => {
+    await approvalsOf('fails');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The actions awaiting approval could not be loaded. Trying again…');
+    expect(screen.queryByText('No actions wait for a decision.')).not.toBeInTheDocument();
+  });
+
+  it('says that no action waits once the API answered with none', async () => {
+    await approvalsOf([]);
+
+    expect(await screen.findByText('No actions wait for a decision.')).toBeInTheDocument();
+    expect(screen.queryByText('Loading the actions awaiting approval…')).not.toBeInTheDocument();
+  });
+
   it('lists the held actions with the time left to decide', async () => {
     await approvalsOf([heldAction('a'), heldAction('b', { entityId: 'laptop-42', approvalDeadline: '2026-12-06T11:00:00Z' })]);
 
@@ -84,15 +109,13 @@ describe('the approvals', () => {
   it.each([
     ['Approve', 'approve'],
     ['Reject', 'reject'],
-  ])('sends the decision when %s is pressed', async (button, path) => {
+  ])('sends the decision when %s is pressed, naming no analyst: the API knows who signed in', async (button, path) => {
     const { analyst } = await approvalsOf([heldAction('a')]);
 
     await userEvent.click((await row('laptop-17')).getByRole('button', { name: `${button} isolate-device on laptop-17` }));
 
     const sent = analyst.calls.filter(call => call.method === 'POST');
-    expect(sent).toEqual([
-      { method: 'POST', path: `/api/analyst/tenants/contoso/response-actions/a/${path}`, body: { analyst: 'analyst in the web app' } },
-    ]);
+    expect(sent).toEqual([{ method: 'POST', path: `/api/analyst/tenants/contoso/response-actions/a/${path}`, body: undefined }]);
   });
 
   it('shows the decision once the API tells of it, with who made it and no buttons', async () => {

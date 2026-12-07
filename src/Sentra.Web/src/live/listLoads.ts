@@ -8,7 +8,7 @@ import { lastAsked } from './lastAsked';
 export function listLoads<T>(
   listed: () => Promise<T[] | undefined>,
   withChanged: (list: readonly T[], changed: T) => T[],
-  loaded: (items: T[]) => void,
+  { loaded, unanswered }: { loaded: (items: T[]) => void; unanswered: () => void },
   pause: number,
 ) {
   const loads = lastAsked();
@@ -23,6 +23,7 @@ export function listLoads<T>(
     if (!isLatest()) return;
     heardWhileLoading = undefined;
     if (!items) {
+      unanswered();
       nextLoad = setTimeout(() => void load(), pause);
       return;
     }

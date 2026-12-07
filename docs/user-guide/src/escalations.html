@@ -17,18 +17,17 @@ $tenant  = 'contoso'</pre>
 <p>Each escalation also carries the verdict's reasons (<code>reasons</code>) and the incident it came from (<code>incidentId</code>), which you can open in the web app.</p>
 
 <h2>Claim it</h2>
-<p>Claiming tells other analysts you are on it. Only one analyst can hold an escalation:</p>
+<p>Claiming tells other analysts you are on it. Only one analyst can hold an escalation. The API takes who you are from your sign-in; on a local run, with no sign-in, everyone is <code>analyst on a local run</code>:</p>
 <pre data-lang="PowerShell">$escalation = '01a24f34-d2b5-7f86-a8a1-3b091d3d6ebf'
-Invoke-RestMethod -Method Post "$analyst/tenants/$tenant/escalations/$escalation/claim" `
-    -ContentType 'application/json' -Body '{ "analyst": "dana" }'</pre>
+Invoke-RestMethod -Method Post "$analyst/tenants/$tenant/escalations/$escalation/claim"</pre>
 <p>The answer is empty (204 No Content). If someone else got there first, the API refuses with 409 Conflict and says who:</p>
 <pre data-lang="Output">{ "title": "Escalation already claimed", "status": 409,
-  "detail": "This escalation is already claimed by dana." }</pre>
+  "detail": "This escalation is already claimed by alice@contoso.example." }</pre>
 
 <h2>Close it with an outcome</h2>
 <p>The outcome is <code>true-positive</code> or <code>false-positive</code>. Only the analyst who claimed it may close it:</p>
 <pre data-lang="PowerShell">Invoke-RestMethod -Method Post "$analyst/tenants/$tenant/escalations/$escalation/close" `
-    -ContentType 'application/json' -Body '{ "analyst": "dana", "outcome": "true-positive" }'</pre>
+    -ContentType 'application/json' -Body '{ "outcome": "true-positive" }'</pre>
 <p>The incident list in the web app follows at once: the incident turns <b>closed</b> with its outcome.</p>
 <figure class="picture">
   <img src="images/08-list-closed.jpg" alt="The incident list after both escalations were closed: srv-backup-01 closed as false-positive, bob@contoso.example closed as true-positive, alice@contoso.example still open and malicious at 92 percent. Counters: Open 1, Escalated 0, Closed 2." width="1280" height="800" style="width:100%;height:auto;border-radius:8px">
@@ -55,4 +54,4 @@ averageSecondsToVerdict : 16.63</pre>
 <p>The time to a verdict includes the 10 seconds Sentra waits for an incident to go quiet before triaging it. The numbers are kept by the Projection Worker and are a few seconds behind the incident list.</p>
 
 <h2>Held actions, through the API</h2>
-<p>The approvals screen has the same calls behind it, if you prefer the command line: <code>GET /tenants/{tenant}/response-actions</code> lists the actions awaiting approval, and <code>POST .../response-actions/{id}/approve</code> or <code>.../reject</code>, with <code>{ "analyst": "dana" }</code>, decides one.</p>
+<p>The approvals screen has the same calls behind it, if you prefer the command line: <code>GET /tenants/{tenant}/response-actions</code> lists the actions awaiting approval, and <code>POST .../response-actions/{id}/approve</code> or <code>.../reject</code>, with no body, decides one.</p>
