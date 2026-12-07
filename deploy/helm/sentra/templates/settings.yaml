@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sentra-settings
+  labels:
+    {{- include "sentra.labels" . | nindent 4 }}
+data:
+  {{- range $key, $value := .Values.settings }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}

@@ -1,0 +1,25 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sentra
+  labels:
+    {{- include "sentra.labels" . | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    {{- range $name, $host := .Values.hosts }}
+    {{- with $host.ingress }}
+    - host: {{ . }}.{{ $.Values.ingress.domain }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sentra-{{ $name }}
+                port:
+                  name: http
+    {{- end }}
+    {{- end }}
+{{- end }}

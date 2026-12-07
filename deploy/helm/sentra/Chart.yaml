@@ -1,0 +1,6 @@
+apiVersion: v2
+name: sentra
+description: Sentra's five hosts, with PostgreSQL and Kafka for a local cluster (ADR 0028).
+type: application
+version: 0.1.0
+appVersion: "dev"

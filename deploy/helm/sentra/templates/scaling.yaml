@@ -1,0 +1,26 @@
+{{- /* Only where KEDA is installed: without its API the objects would be refused, and the workers keep one replica. */ -}}
+{{- if .Capabilities.APIVersions.Has "keda.sh/v1alpha1" }}
+{{- range $name, $host := .Values.hosts }}
+{{- with $host.scaleOn }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: sentra-{{ $name }}
+  labels:
+    {{- include "sentra.labels" $ | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: sentra-{{ $name }}
+  minReplicaCount: 1
+  maxReplicaCount: {{ $.Values.scaling.maxReplicas }}
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: {{ include "sentra.kafkaBootstrap" $ | quote }}
+        consumerGroup: {{ .consumerGroup }}
+        topic: {{ .topic }}
+        lagThreshold: {{ $.Values.scaling.lagThreshold | quote }}
+---
+{{- end }}
+{{- end }}
+{{- end }}

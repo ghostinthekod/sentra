@@ -1,0 +1,68 @@
+# Sentra on Kubernetes (ADR 0028). The defaults suit Docker Desktop's cluster; an AKS deployment overrides the parts named
+# in docs/design/kubernetes-deployment.html.
+
+image:
+  # Empty for Docker Desktop, whose cluster sees the images `deploy/kubernetes/up.ps1` builds; a registry for AKS.
+  registry: ""
+  tag: dev
+  pullPolicy: IfNotPresent
+
+# Each host by its name in the AppHost. A host with `ingress` is reached from outside under that name; a host with
+# `scaleOn` scales with its consumer group's lag when KEDA is installed.
+hosts:
+  ingestion:
+    image: sentra-ingestion
+    ingress: ingestion
+  pipeline:
+    image: sentra-pipeline
+    scaleOn:
+      consumerGroup: sentra-pipeline
+      topic: sentra.alerts
+  response:
+    image: sentra-response
+    scaleOn:
+      consumerGroup: sentra-response
+      topic: sentra.responses
+  projections:
+    image: sentra-projections
+  analyst:
+    image: sentra-analyst
+    ingress: analyst
+
+scaling:
+  # A consumer group has at most one reader per partition, and Sentra's topics have 12 (ADR 0001).
+  maxReplicas: 12
+  # Messages behind, per replica, before KEDA adds one.
+  lagThreshold: 20
+
+ingress:
+  enabled: true
+  className: nginx
+  # ingestion.sentra.localhost and analyst.sentra.localhost; *.localhost names the machine itself.
+  domain: sentra.localhost
+
+# Settings every host gets as environment variables, from the ConfigMap. Connection strings go to the Secret instead.
+settings:
+  # No Entra ID directory on a local cluster: the APIs run without sign-in, as the AppHost runs them without one (ADR 0024).
+  Authentication__Enabled: "false"
+  # No model is reachable from the cluster: the rules triage (ADR 0004's fallback).
+  Incidents__Triage__Engine: Rules
+  # The host's own appsettings name Claude, which refuses to start without a key; the rules never call the model.
+  Incidents__Triage__Model__Provider: Ollama
+
+# Local PostgreSQL and Kafka, for a cluster without managed services. Switched off, `connections` names the managed ones.
+postgres:
+  enabled: true
+  image: postgres:17
+  user: sentra
+  database: sentra
+  storage: 1Gi
+
+kafka:
+  enabled: true
+  image: confluentinc/cp-kafka:7.9.0
+  storage: 1Gi
+
+connections:
+  sentra: ""
+  kafka: ""

@@ -1,0 +1,79 @@
+{{- $keda := .Capabilities.APIVersions.Has "keda.sh/v1alpha1" }}
+{{- range $name, $host := .Values.hosts }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: sentra-{{ $name }}
+  labels:
+    {{- include "sentra.labels" $ | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: sentra-{{ $name }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sentra-{{ $name }}
+  labels:
+    {{- include "sentra.labels" $ | nindent 4 }}
+spec:
+  {{- if not (and $keda $host.scaleOn) }}
+  # With KEDA, the ScaledObject owns the replica count; an upgrade must not reset it.
+  replicas: 1
+  {{- end }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sentra-{{ $name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sentra-{{ $name }}
+        {{- include "sentra.labels" $ | nindent 8 }}
+      annotations:
+        # A changed setting or connection rolls the pods, which read both only at start.
+        checksum/settings: {{ toJson $.Values.settings | sha256sum }}
+        # The generated password is left out: it never changes, and `helm template` cannot read it back.
+        checksum/connections: {{ toJson (dict "connections" $.Values.connections "postgres" $.Values.postgres "kafka" $.Values.kafka) | sha256sum }}
+    spec:
+      containers:
+        - name: {{ $name }}
+          image: "{{ $.Values.image.registry }}{{ $host.image }}:{{ $.Values.image.tag }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: sentra-settings
+            - secretRef:
+                name: sentra-connections
+          # The host applies its migrations before it listens (ADR 0003): give it a minute before liveness counts.
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 10
+          # Not ready while the database does not answer: no traffic, and a rolling update waits.
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+---
+{{- end }}
