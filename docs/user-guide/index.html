@@ -322,7 +322,7 @@
 <p>You need the .NET 10 SDK, Node.js and Docker Desktop running. From the repository root:</p>
 <pre class="lang"><span class="lang-label">PowerShell</span><code>dotnet run --project src/Sentra.AppHost</code></pre>
 <p>The AppHost starts PostgreSQL, Kafka and the Grafana stack in containers, then the five Sentra hosts and the web app. It prints one link:</p>
-<pre class="lang"><span class="lang-label">Output</span><code>   Dashboard:  https://localhost:51793/login?t=f117c6dde7...</code></pre>
+<pre class="lang"><span class="lang-label">Output</span><code>   Dashboard:  https://localhost:17000/login?t=...</code></pre>
 <p>Open it. It is the Aspire dashboard, the control panel of a local run. Every part is listed with its state and its address. Wait until all show <b>Running</b> (the <code>web-installer</code> shows <b>Finished</b>), then open the address of <code>web</code>: that is Sentra's web app.</p>
 <figure class="picture">
   <img src="images/10-aspire-resources.jpg" alt="The Aspire dashboard listing Sentra's resources: postgres, the sentra database, kafka, grafana, the web app, and the five hosts ingestion, pipeline, response, projections and analyst, each Running with its local address." width="1440" height="860" style="width:100%;height:auto;border-radius:8px">

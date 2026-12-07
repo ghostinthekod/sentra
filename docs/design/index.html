@@ -195,34 +195,34 @@
 
 <div class="table"><table>
   <tr><th>ADR</th><th>Decision</th><th>Status</th></tr>
-  <tr><td><a href="../adr/0001-use-kafka-for-module-events.md">0001</a></td><td>Use Kafka for events between modules</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0002-use-wolverine-for-messaging.md">0002</a></td><td>Use Wolverine as the messaging library</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0003-use-postgresql-with-ef-core.md">0003</a></td><td>Use PostgreSQL with EF Core as the store</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0004-triage-incidents-with-an-llm-agent.md">0004</a></td><td>Triage incidents with an LLM agent on Microsoft Agent Framework</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0005-run-approval-as-a-wolverine-saga.md">0005</a></td><td>Run response-action approval as a Wolverine saga with a timeout stored in PostgreSQL</td><td>Superseded by [0015](0015-run-approval-as-handlers-on-the-response-action.md)</td></tr>
-  <tr><td><a href="../adr/0006-host-on-azure-container-apps.md">0006</a></td><td>Host on Azure Container Apps</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0007-isolate-tenants-in-a-shared-database.md">0007</a></td><td>Isolate tenants by a tenant identifier in a shared database</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0008-export-telemetry-with-opentelemetry.md">0008</a></td><td>Export telemetry with OpenTelemetry to the Aspire dashboard, Grafana and Application Insights</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0009-give-each-domain-its-own-tenant-id.md">0009</a></td><td>Give each domain its own TenantId type</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0010-handlers-commit-through-a-unit-of-work-port.md">0010</a></td><td>Handlers commit through a unit-of-work port</td><td>Superseded by [0021](0021-commit-on-the-handlers-own-message-context.md)</td></tr>
-  <tr><td><a href="../adr/0011-keep-escalations-in-an-analyst-module.md">0011</a></td><td>Keep escalations in an Analyst module</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0012-endpoints-call-use-cases-and-answer-a-conflict.md">0012</a></td><td>Endpoints call use cases and answer a conflict</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0013-a-host-lists-and-replays-its-own-dead-letters.md">0013</a></td><td>A host lists and replays its own dead letters</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0014-keep-shared-looking-types-as-a-copy-per-module.md">0014</a></td><td>Keep types that look shared as a copy per module</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0015-run-approval-as-handlers-on-the-response-action.md">0015</a></td><td>Run response-action approval as message handlers on the `ResponseAction` aggregate</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0016-retry-a-failing-executor-with-the-modules-own-delayed-command.md">0016</a></td><td>Retry a failing executor with the module's own delayed command, counted by the response action</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0017-write-the-audit-log-from-the-response-actions-domain-events.md">0017</a></td><td>Write the audit log from the response action's domain events, in the action's transaction</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0018-keep-the-incident-list-in-the-analyst-module.md">0018</a></td><td>Keep the incident list in the Analyst module</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0019-build-the-web-app-with-react-and-vite.md">0019</a></td><td>Build the web app with React, TypeScript and Vite</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0020-keep-the-incident-detail-in-the-analyst-module-from-richer-facts.md">0020</a></td><td>Keep the incident detail in the Analyst module, from richer incident facts</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0021-commit-on-the-handlers-own-message-context.md">0021</a></td><td>Commit on the handler's own message context</td><td>Accepted</td></tr>
-  <tr><td><a href="../adr/0022-build-tenant-metrics-in-a-projections-module-read-by-the-analyst-api.md">0022</a></td><td>Build tenant metrics in a Projections module whose read side the Analyst API hosts</td><td>Proposed</td></tr>
-  <tr><td><a href="../adr/0023-read-consumer-lag-from-kafka-in-the-grafana-collector.md">0023</a></td><td>Read consumer lag from Kafka in the Grafana stack's collector</td><td>Proposed</td></tr>
-  <tr><td><a href="../adr/0024-grant-tenants-through-entra-app-roles.md">0024</a></td><td>Grant access to a tenant through Entra ID app roles</td><td>Proposed</td></tr>
-  <tr><td><a href="../adr/0025-disable-users-through-microsoft-graph-chosen-per-action-kind.md">0025</a></td><td>Disable users through Microsoft Graph, with the executor chosen per kind of action</td><td>Proposed</td></tr>
-  <tr><td><a href="../adr/0026-each-worker-serves-its-own-dead-letters-from-a-shared-host-project.md">0026</a></td><td>Each worker serves its own dead letters, from one shared host project</td><td>Proposed</td></tr>
-  <tr><td><a href="../adr/0027-deploy-to-container-apps-with-event-hubs-signed-in-through-entra.md">0027</a></td><td>Deploy to Container Apps from the AppHost, with Event Hubs signed in to through Entra ID</td><td>Proposed</td></tr>
-  <tr><td><a href="../adr/0028-run-on-local-kubernetes-from-a-hand-written-helm-chart.md">0028</a></td><td>Run on local Kubernetes from a hand-written Helm chart</td><td>Proposed</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0001-use-kafka-for-module-events.md">0001</a></td><td>Use Kafka for events between modules</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0002-use-wolverine-for-messaging.md">0002</a></td><td>Use Wolverine as the messaging library</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0003-use-postgresql-with-ef-core.md">0003</a></td><td>Use PostgreSQL with EF Core as the store</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0004-triage-incidents-with-an-llm-agent.md">0004</a></td><td>Triage incidents with an LLM agent on Microsoft Agent Framework</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0005-run-approval-as-a-wolverine-saga.md">0005</a></td><td>Run response-action approval as a Wolverine saga with a timeout stored in PostgreSQL</td><td>Superseded by [0015](0015-run-approval-as-handlers-on-the-response-action.md)</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0006-host-on-azure-container-apps.md">0006</a></td><td>Host on Azure Container Apps</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0007-isolate-tenants-in-a-shared-database.md">0007</a></td><td>Isolate tenants by a tenant identifier in a shared database</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0008-export-telemetry-with-opentelemetry.md">0008</a></td><td>Export telemetry with OpenTelemetry to the Aspire dashboard, Grafana and Application Insights</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0009-give-each-domain-its-own-tenant-id.md">0009</a></td><td>Give each domain its own TenantId type</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0010-handlers-commit-through-a-unit-of-work-port.md">0010</a></td><td>Handlers commit through a unit-of-work port</td><td>Superseded by [0021](0021-commit-on-the-handlers-own-message-context.md)</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0011-keep-escalations-in-an-analyst-module.md">0011</a></td><td>Keep escalations in an Analyst module</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0012-endpoints-call-use-cases-and-answer-a-conflict.md">0012</a></td><td>Endpoints call use cases and answer a conflict</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0013-a-host-lists-and-replays-its-own-dead-letters.md">0013</a></td><td>A host lists and replays its own dead letters</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0014-keep-shared-looking-types-as-a-copy-per-module.md">0014</a></td><td>Keep types that look shared as a copy per module</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0015-run-approval-as-handlers-on-the-response-action.md">0015</a></td><td>Run response-action approval as message handlers on the `ResponseAction` aggregate</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0016-retry-a-failing-executor-with-the-modules-own-delayed-command.md">0016</a></td><td>Retry a failing executor with the module's own delayed command, counted by the response action</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0017-write-the-audit-log-from-the-response-actions-domain-events.md">0017</a></td><td>Write the audit log from the response action's domain events, in the action's transaction</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0018-keep-the-incident-list-in-the-analyst-module.md">0018</a></td><td>Keep the incident list in the Analyst module</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0019-build-the-web-app-with-react-and-vite.md">0019</a></td><td>Build the web app with React, TypeScript and Vite</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0020-keep-the-incident-detail-in-the-analyst-module-from-richer-facts.md">0020</a></td><td>Keep the incident detail in the Analyst module, from richer incident facts</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0021-commit-on-the-handlers-own-message-context.md">0021</a></td><td>Commit on the handler's own message context</td><td>Accepted</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0022-build-tenant-metrics-in-a-projections-module-read-by-the-analyst-api.md">0022</a></td><td>Build tenant metrics in a Projections module whose read side the Analyst API hosts</td><td>Proposed</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0023-read-consumer-lag-from-kafka-in-the-grafana-collector.md">0023</a></td><td>Read consumer lag from Kafka in the Grafana stack's collector</td><td>Proposed</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0024-grant-tenants-through-entra-app-roles.md">0024</a></td><td>Grant access to a tenant through Entra ID app roles</td><td>Proposed</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0025-disable-users-through-microsoft-graph-chosen-per-action-kind.md">0025</a></td><td>Disable users through Microsoft Graph, with the executor chosen per kind of action</td><td>Proposed</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0026-each-worker-serves-its-own-dead-letters-from-a-shared-host-project.md">0026</a></td><td>Each worker serves its own dead letters, from one shared host project</td><td>Proposed</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0027-deploy-to-container-apps-with-event-hubs-signed-in-through-entra.md">0027</a></td><td>Deploy to Container Apps from the AppHost, with Event Hubs signed in to through Entra ID</td><td>Proposed</td></tr>
+  <tr><td><a href="https://github.com/ghostinthekod/sentra/blob/main/docs/adr/0028-run-on-local-kubernetes-from-a-hand-written-helm-chart.md">0028</a></td><td>Run on local Kubernetes from a hand-written Helm chart</td><td>Proposed</td></tr>
 </table></div>
 </main>
 </div>

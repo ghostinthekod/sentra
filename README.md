@@ -74,18 +74,14 @@ The domain tests use plain objects. The application and infrastructure tests run
 
 ## Documentation
 
-The documentation is HTML in `docs/`. GitHub shows its source, so serve it locally:
+The documentation is published on GitHub Pages: **https://ghostinthekod.github.io/sentra/**
 
-```powershell
-node tools/serve-docs.mjs
-```
+- **[User guide](https://ghostinthekod.github.io/sentra/user-guide/)**: how to use Sentra, with screenshots.
+- **[Developer tutorial](https://ghostinthekod.github.io/sentra/tutorial/)**: a walk through the code.
+- **[Design documents](https://ghostinthekod.github.io/sentra/design/)**: how each module works and why, with clickable diagrams.
+- **Architecture decisions**: [`docs/adr/`](docs/adr).
 
-Then open:
-
-- **User guide**, how to use Sentra, with screenshots: http://localhost:4173/user-guide/index.html
-- **Developer tutorial**, a walk through the code: http://localhost:4173/tutorial/index.html
-- **Design documents**, with clickable diagrams: http://localhost:4173/design/index.html
-- **Architecture decisions**: [`docs/adr/`](docs/adr)
+The site is the `docs/` folder of `main`, served as it is. The HTML pages are built from `src/` folders beside them: rebuild with `node tools/build-design-docs.mjs` and `node docs/tutorial/build.mjs [docs/user-guide]`, then commit the output. To read the docs locally, run `node tools/serve-docs.mjs` and open http://localhost:4173/.
 
 ## Repository layout
 

@@ -561,11 +561,10 @@ dotnet user-secrets set "Incidents:Triage:Model:Provider" "Ollama" --project src
   <thead><tr><th>Where</th><th>What it holds</th><th>Read it when</th></tr></thead>
   <tbody>
     <tr><td><code>CLAUDE.md</code></td><td>The glossary and the rules of the code base: naming, idiomatic .NET, clean code, architecture, tests, working agreements.</td><td>Before your first change.</td></tr>
-    <tr><td><code>docs/adr/</code></td><td>Architecture decision records: one choice each, with the reasons and the options turned down.</td><td>When you wonder why something is the way it is.</td></tr>
-    <tr><td><code>docs/design/</code></td><td>Design documents per module and flow, with goals, alternatives and risks.</td><td>Before changing a module. View them with <code>node tools/serve-docs.mjs</code>.</td></tr>
+    <tr><td><a href="https://github.com/ghostinthekod/sentra/tree/main/docs/adr"><code>docs/adr/</code></a></td><td>Architecture decision records: one choice each, with the reasons and the options turned down.</td><td>When you wonder why something is the way it is.</td></tr>
+    <tr><td><a href="../design/index.html"><code>docs/design/</code></a></td><td>Design documents per module and flow, with goals, alternatives and risks.</td><td>Before changing a module. View them locally with <code>node tools/serve-docs.mjs</code>.</td></tr>
     <tr><td><code>docs/tutorial/</code></td><td>This tutorial: how the code is organised today.</td><td>Now.</td></tr>
     <tr><td><a href="../user-guide/index.html"><code>docs/user-guide/</code></a></td><td>How to use Sentra as it is today, with screenshots: test alerts, the incident list, approvals, escalations, the dashboards.</td><td>Before this tutorial, to see what the code does from the outside.</td></tr>
-    <tr><td><a href="../java-guide/index.html"><code>docs/java-guide/</code></a></td><td>Sentra for Java developers: the .NET stack mapped onto Spring, JPA, Spring Kafka and JUnit, with code from this repository.</td><td>Before this tutorial, if C# is new to you.</td></tr>
   </tbody>
 </table></div>
 <div class="note">The design documents describe the system as it is meant to be, so they mention parts that are not built yet. This tutorial describes only what is in <code>src/</code> today.</div>

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentra documentation</title>
+<meta name="description" content="Sentra, a multi-tenant security alert pipeline built to learn .NET, event-driven design and Azure: its user guide, developer tutorial and design documents.">
+<style>
+  :root {
+    --paper: #f5f6f8; --surface: #ffffff; --ink: #131722; --muted: #5a6474;
+    --rule: #e1e5eb; --accent: #2f5bea; --accent-soft: #e4ebff;
+    --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+      --rule: #232a35; --accent: #8aa6ff; --accent-soft: #1c2742;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 var(--font-body); -webkit-font-smoothing: antialiased; }
+  main { max-width: 980px; margin: 0 auto; padding: 72px 28px 56px; }
+  .eyebrow { font: 600 12px/1 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 0 0 14px; }
+  h1 { font: 700 clamp(36px, 6vw, 52px)/1.1 var(--font-display); letter-spacing: -.02em; margin: 0 0 18px; }
+  .lead { font-size: 19px; color: var(--muted); max-width: 720px; margin: 0 0 44px; }
+  .guides { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+  .guides a { display: flex; flex-direction: column; padding: 24px 24px 22px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); color: var(--ink); text-decoration: none; transition: border-color .15s, transform .15s; }
+  .guides a:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .guides .for { font: 600 11px/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); align-self: flex-start; padding: 6px 8px; border-radius: 6px; margin-bottom: 16px; }
+  .guides b { font: 700 21px/1.25 var(--font-display); margin-bottom: 8px; }
+  .guides span { color: var(--muted); font-size: 15px; line-height: 1.55; }
+  .guides .go { margin-top: auto; padding-top: 18px; color: var(--accent); font-weight: 600; font-size: 15px; }
+  .more { margin-top: 44px; padding-top: 24px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 15px; }
+  .more a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Sentra / documentation</p>
+  <h1>Sentra</h1>
+  <p class="lead">A multi-tenant security alert pipeline. Sentra groups a tenant's security alerts into incidents and lets an LLM agent triage each one. It then closes the incident, hands it to an analyst, or answers it with a response action that the tenant's guardrails approve, block or hold. It is a learning project for idiomatic .NET, event-driven design and Azure.</p>
+
+  <div class="guides">
+    <a href="user-guide/index.html">
+      <span class="for">For users</span>
+      <b>User guide</b>
+      <span>How to use Sentra as it is today: start it, send test alerts, read a verdict, decide on a held response action, work an escalation and watch the system. Every picture is a screenshot.</span>
+      <span class="go">Read the user guide &rarr;</span>
+    </a>
+    <a href="tutorial/index.html">
+      <span class="for">For developers</span>
+      <b>Developer tutorial</b>
+      <span>A walk through the code in the order a new developer needs it: follow one alert through the hosts, then each module, messaging, the database, the web app and how work is done here.</span>
+      <span class="go">Start the tutorial &rarr;</span>
+    </a>
+    <a href="design/index.html">
+      <span class="for">For architects</span>
+      <b>Design documents</b>
+      <span>How each module and flow works and why, with diagrams you can pan, zoom and click through, and the architecture decisions behind them.</span>
+      <span class="go">Open the designs &rarr;</span>
+    </a>
+  </div>
+
+  <p class="more">The code is on <a href="https://github.com/ghostinthekod/sentra">GitHub</a>. The decisions are in <a href="https://github.com/ghostinthekod/sentra/tree/main/docs/adr">docs/adr</a>.</p>
+</main>
+</body>
+</html>

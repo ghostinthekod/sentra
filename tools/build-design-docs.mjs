@@ -32,6 +32,8 @@ const FIGURE = /(<figure class="diagram" data-d2="([^"]+)">)([\s\S]*?)(<\/figure
 const HEADER = /^\s*<!--([\s\S]*?)-->/;
 const CONTENTS = 'index.html';
 const OVERVIEW = 'system-overview.html';
+// ADRs are Markdown: link to GitHub, which renders them, so the links also work on GitHub Pages.
+const ADR_BASE = 'https://github.com/ghostinthekod/sentra/blob/main/docs/adr/';
 
 const layout = readFileSync(join(srcDir, '_layout.html'), 'utf8');
 const adrFiles = readdirSync(adrDir).filter(f => /^\d{4}-.*\.md$/.test(f)).sort();
@@ -96,7 +98,7 @@ for (const page of pages) {
   const adrs = (meta.adrs ?? '').split(',').map(s => s.trim()).filter(s => s && s !== 'none').map(n => {
     const file = adrFiles.find(f => f.startsWith(n + '-'));
     if (!file) { fail(`${page}: ADR ${n} not found in docs/adr`); return escape(n); }
-    return `<a href="../adr/${file}">${n}</a>`;
+    return `<a href="${ADR_BASE}${file}">${n}</a>`;
   }).join(', ') || 'none';
   const status = (meta.status ?? 'draft').toLowerCase();
   writeFileSync(join(designDir, page), fill({
@@ -123,7 +125,7 @@ function adrTable() {
     const text = readFileSync(join(adrDir, file), 'utf8');
     const [, number, title] = text.match(/^#\s*(\d{4})\.\s*(.+?)\s*$/m) ?? [, file.slice(0, 4), file];
     const status = text.match(/\*\*Status\*\*:\s*(.+?)\s*$/m)?.[1] ?? '';
-    return `  <tr><td><a href="../adr/${file}">${number}</a></td><td>${escape(title)}</td><td>${escape(status)}</td></tr>`;
+    return `  <tr><td><a href="${ADR_BASE}${file}">${number}</a></td><td>${escape(title)}</td><td>${escape(status)}</td></tr>`;
   });
   return `<div class="table"><table>\n  <tr><th>ADR</th><th>Decision</th><th>Status</th></tr>\n${rows.join('\n')}\n</table></div>`;
 }
