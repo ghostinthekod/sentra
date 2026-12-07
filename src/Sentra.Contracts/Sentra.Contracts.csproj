@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- Only for the attribute that gives a message a name on the wire that does not depend on its .NET namespace. -->
+    <PackageReference Include="WolverineFx" />
+  </ItemGroup>
+
+</Project>

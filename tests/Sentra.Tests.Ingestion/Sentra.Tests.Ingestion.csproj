@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../Shared/OpenApiSnapshot.cs" Link="Shared/OpenApiSnapshot.cs" />
+    <Compile Include="../Shared/RepositoryRoot.cs" Link="Shared/RepositoryRoot.cs" />
+    <Compile Include="../Shared/TestTokens.cs" Link="Shared/TestTokens.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.Kafka" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Confluent.Kafka" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ingestion\Sentra.Ingestion\Sentra.Ingestion.csproj" />
+    <ProjectReference Include="..\..\src\Sentra.Simulator\Sentra.Simulator.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

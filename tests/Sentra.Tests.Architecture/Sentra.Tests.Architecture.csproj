@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sentra.Contracts\Sentra.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Incidents\Sentra.Incidents.Domain\Sentra.Incidents.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Response\Sentra.Response.Domain\Sentra.Response.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Incidents\Sentra.Incidents.Application\Sentra.Incidents.Application.csproj" />
+    <ProjectReference Include="..\..\src\Response\Sentra.Response.Application\Sentra.Response.Application.csproj" />
+    <ProjectReference Include="..\..\src\Incidents\Sentra.Incidents.Infrastructure\Sentra.Incidents.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Response\Sentra.Response.Infrastructure\Sentra.Response.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Incidents\Sentra.Incidents.Host\Sentra.Incidents.Host.csproj" />
+    <ProjectReference Include="..\..\src\Response\Sentra.Response.Host\Sentra.Response.Host.csproj" />
+    <ProjectReference Include="..\..\src\Incidents\Sentra.Incidents.Evaluation\Sentra.Incidents.Evaluation.csproj" />
+    <ProjectReference Include="..\..\src\Analyst\Sentra.Analyst.Host\Sentra.Analyst.Host.csproj" />
+    <ProjectReference Include="..\..\src\Ingestion\Sentra.Ingestion\Sentra.Ingestion.csproj" />
+    <ProjectReference Include="..\..\src\Projections\Sentra.Projections.Host\Sentra.Projections.Host.csproj" />
+    <ProjectReference Include="..\..\src\Sentra.Simulator\Sentra.Simulator.csproj" />
+  </ItemGroup>
+
+</Project>
