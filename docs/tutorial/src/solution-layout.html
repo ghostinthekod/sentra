@@ -1,0 +1,109 @@
+<!--
+title: The solution layout
+order: 2
+summary: Every folder and project, the layers inside a module, and the rules the build enforces.
+-->
+<p class="lead">One solution, <code>Sentra.slnx</code>, holds everything. Projects are grouped by module, and a module with domain logic is split into four layers whose dependencies point one way. Architecture tests fail the build when a project reaches where it should not.</p>
+
+<h2>The repository at a glance</h2>
+<pre><code>Sentra.slnx                 <span class="dim">the solution</span>
+CLAUDE.md                   <span class="dim">glossary and rules</span>
+Directory.Build.props       <span class="dim">settings shared by every project</span>
+Directory.Packages.props    <span class="dim">every NuGet version, in one place</span>
+CodeMetricsConfig.txt       <span class="dim">the complexity limit the build enforces</span>
+global.json                 <span class="dim">the .NET SDK version and the test runner</span>
+docs/
+  adr/                      <span class="dim">decisions</span>
+  design/                   <span class="dim">design documents</span>
+  tutorial/                 <span class="dim">this tutorial</span>
+src/
+  Sentra.Contracts/         <span class="dim">messages between modules</span>
+  Sentra.ServiceDefaults/   <span class="dim">telemetry and OpenAPI setup shared by hosts</span>
+  Sentra.AppHost/           <span class="dim">Aspire: runs the whole system locally</span>
+  Sentra.Simulator/         <span class="dim">command-line tool that posts example alerts</span>
+  Sentra.Web/               <span class="dim">React + Vite web app</span>
+  Ingestion/Sentra.Ingestion/
+  Incidents/Sentra.Incidents.{Domain,Application,Infrastructure,Host,Evaluation}/
+  Response/Sentra.Response.{Domain,Application,Infrastructure,Host}/
+  Analyst/Sentra.Analyst.{Domain,Application,Infrastructure,Host}/
+  Projections/Sentra.Projections{,.Host}/
+tests/
+  Sentra.Tests.&lt;Module&gt;.Domain/   <span class="dim">plain unit tests on aggregates</span>
+  Sentra.Tests.&lt;Module&gt;/          <span class="dim">integration tests against real PostgreSQL and Kafka</span>
+  Sentra.Tests.Architecture/      <span class="dim">dependency rules, shape of contract messages</span>
+  Sentra.Tests.EndToEnd/          <span class="dim">two hosts together, telemetry</span>
+  Sentra.Tests.AppHost/           <span class="dim">the local environment starts</span>
+tools/                      <span class="dim">scripts that build and serve docs/design</span>
+spikes/                     <span class="dim">throwaway experiments, not part of the solution</span></code></pre>
+
+<h2>Modules and their projects</h2>
+<p>A <b>module</b> is one part of the business with its own data and its own vocabulary. There are five. A module is code; which process it runs in is decided by a host, see <a href="hosts.html">Hosts, scaling and the modular monolith</a>.</p>
+<div class="table"><table>
+  <thead><tr><th>Module</th><th>Projects</th><th>Owns</th><th>Runs as</th></tr></thead>
+  <tbody>
+    <tr><td>Ingestion</td><td>One: <code>Sentra.Ingestion</code></td><td>Alerts as they were received.</td><td>Ingestion API</td></tr>
+    <tr><td>Incidents</td><td>Domain, Application, Infrastructure, Host, plus Evaluation</td><td>Incidents, verdicts, the triage agent.</td><td>Pipeline Worker</td></tr>
+    <tr><td>Response</td><td>Domain, Application, Infrastructure, Host</td><td>Response actions, guardrail policies, the audit log.</td><td>Response Worker</td></tr>
+    <tr><td>Analyst</td><td>Domain, Application, Infrastructure, Host</td><td>Escalations, held actions as analysts see them, the incident list.</td><td>Analyst API</td></tr>
+    <tr><td>Projections</td><td>Two: <code>Sentra.Projections</code> and its <code>Host</code></td><td>A row per incident for per-tenant numbers (ADR 0022).</td><td>Projection Worker (write side), Analyst API (read side)</td></tr>
+  </tbody>
+</table></div>
+<p>Ingestion and Projections are <b>thin modules</b>. Ingestion has no domain logic to protect, so it keeps one project with folders (<code>Alerts/</code>, <code>Messaging/</code>, <code>Persistence/</code>). The rule is to add layers when logic arrives, not before.</p>
+
+<h2>The layers inside a module</h2>
+<figure class="diagram" data-d2="diagrams/projects.d2">
+  <figcaption>Figure 1. Project references. An arrow means "references". Nothing points from one module to another.</figcaption>
+</figure>
+<div class="table"><table>
+  <thead><tr><th>Layer</th><th>What lives there</th><th>Example files (Response module)</th><th>May reference</th></tr></thead>
+  <tbody>
+    <tr><td>Domain</td><td>Aggregates, value objects, strongly typed ids, domain events. All business rules.</td><td class="wrap"><code>ResponseAction.cs</code>, <code>GuardrailPolicy.cs</code>, <code>ResponseActionEvents.cs</code>, <code>Ids.cs</code></td><td>Only the .NET base class library.</td></tr>
+    <tr><td>Application</td><td>Use cases: message handlers and classes an endpoint calls. The <b>ports</b> (interfaces) they need. Translation between domain types and contract messages.</td><td class="wrap"><code>RequestResponseActionHandler.cs</code>, <code>IResponseActionRepository.cs</code>, <code>IResponseUnitOfWork.cs</code>, <code>ContractTranslation.cs</code></td><td>Its Domain, <code>Sentra.Contracts</code>.</td></tr>
+    <tr><td>Infrastructure</td><td>Implementations of the ports: EF Core, Wolverine and Kafka setup, the LLM client, the executor. Migrations.</td><td class="wrap"><code>Persistence/ResponseDbContext.cs</code>, <code>Persistence/ResponseActionRepository.cs</code>, <code>Messaging/ResponseMessaging.cs</code>, <code>Execution/SimulatedExecutor.cs</code></td><td>Its Application and Domain, <code>Sentra.Contracts</code>.</td></tr>
+    <tr><td>Host</td><td>The composition root: <code>Program.cs</code>, dependency injection, configuration, HTTP endpoints.</td><td class="wrap"><code>Program.cs</code>, <code>ResponseWorker.cs</code></td><td>Its own module, <code>Sentra.Contracts</code>, <code>Sentra.ServiceDefaults</code>.</td></tr>
+  </tbody>
+</table></div>
+<p>Each layer keeps to one job. In the words of the project rules: a handler orchestrates, an aggregate decides, a repository persists, an endpoint translates HTTP. When you open a handler you should see a short script (load, ask the aggregate, commit) and no <code>if</code> about business rules. Those are in the aggregate.</p>
+<div class="note"><b>Ports and adapters in practice.</b> <code>IResponseActionRepository</code> is declared in Application because the handler needs it. <code>ResponseActionRepository</code> in Infrastructure implements it with EF Core and is <code>internal</code>. The Host wires the two together in <code>AddResponseInfrastructure</code>. The handler never sees EF Core.</div>
+
+<h2>The supporting projects</h2>
+<div class="table"><table>
+  <thead><tr><th>Project</th><th>What it is</th><th>Worth knowing</th></tr></thead>
+  <tbody>
+    <tr><td><code>Sentra.Contracts</code></td><td>The messages modules send each other, the topic names (<code>Topics.cs</code>), the partition key (<code>EntityPartitionKey.cs</code>) and a <code>TenantId</code> for messages.</td><td>The only code two modules share. Messages carry strings and primitives, never a module's domain types. See <a href="messaging.html">How modules communicate</a>.</td></tr>
+    <tr><td><code>Sentra.ServiceDefaults</code></td><td><code>AddSentraTelemetry()</code> (OpenTelemetry logs, traces, metrics) and <code>AddSentraApiDescription()</code> (OpenAPI).</td><td>Only composition roots use it. It knows nothing of Sentra's domain.</td></tr>
+    <tr><td><code>Sentra.AppHost</code></td><td>The Aspire app host: one file, <code>AppHost.cs</code>, that declares PostgreSQL, Kafka, the five hosts and the web app.</td><td>Local development only. The start of every "how do I run this" question.</td></tr>
+    <tr><td><code>Sentra.Simulator</code></td><td>A console app that posts scenarios of alerts to the Ingestion API.</td><td>Deliberately references nothing of Sentra: it is an outside alert source, like a real tenant would be. See <a href="simulator.html">The simulator and outside systems</a>.</td></tr>
+    <tr><td><code>Sentra.Incidents.Evaluation</code></td><td>A console app that scores triage (the rules or the agent) against a labelled set of cases, <code>triage-cases.json</code>.</td><td>A second composition root of the Incidents module. Scoring the agent costs money, so it shows an estimate and asks first.</td></tr>
+    <tr><td><code>Sentra.Web</code></td><td>The React app: incident list per tenant, live over SignalR, and a scenario panel.</td><td>TypeScript client types are generated from the two APIs' OpenAPI descriptions in <code>openapi/</code>. See <a href="analyst.html">Analyst module and the web app</a>.</td></tr>
+  </tbody>
+</table></div>
+
+<h2>The same name in several modules</h2>
+<p>You will find <code>TenantId</code>, <code>Entity</code>, <code>IncidentId</code>, <code>Verdict</code>, <code>ITenantScope</code>, <code>OutgoingMessage</code> and an <code>Incident</code> class in more than one module. That is on purpose (ADR 0009 and ADR 0014). Each module has its own copy, shaped by what that module needs, so a change in one module cannot break another. The Analyst module's <code>Incident</code> is a small row for a list. The Incidents module's <code>Incident</code> is a full aggregate with alerts and triage rules. They only look alike.</p>
+<p>The price is a translation step at the module's edge, kept in one file per module: <code>ContractTranslation.cs</code> in each Application project.</p>
+
+<h2>Rules the build enforces</h2>
+<p><code>tests/Sentra.Tests.Architecture/DependencyRuleTests.cs</code> reads the compiled assemblies and checks their references:</p>
+<ul>
+  <li>A Domain project references only the base class library. No EF Core, no Wolverine, no contracts.</li>
+  <li>An Application project references only its Domain and <code>Sentra.Contracts</code>.</li>
+  <li>Infrastructure and Host reference only their own module, the contracts, and (Host only) the service defaults.</li>
+  <li><code>Sentra.Contracts</code>, <code>Sentra.ServiceDefaults</code> and <code>Sentra.Simulator</code> reference no module.</li>
+</ul>
+<p><code>ContractMessageTests.cs</code> checks every message in <code>Sentra.Contracts</code>: a sealed record, with a <code>MessageIdentity</code> that starts with <code>sentra.</code>.</p>
+<p>The compiler adds more, through <code>Directory.Build.props</code>: nullable reference types on, warnings are errors, code style enforced in the build, and a cyclomatic complexity limit of 6 per method (rule CA1502, limit set in <code>CodeMetricsConfig.txt</code>). A method that needs more must be split. That is why handlers and aggregates here are made of many small methods.</p>
+
+<h2>Where does my code go?</h2>
+<div class="table"><table>
+  <thead><tr><th>You are adding</th><th>It goes in</th></tr></thead>
+  <tbody>
+    <tr><td>A business rule or a state change</td><td>A method on the aggregate, in <code>&lt;Module&gt;.Domain</code>.</td></tr>
+    <tr><td>A reaction to a message</td><td>A <code>...Handler</code> class in <code>&lt;Module&gt;.Application</code>.</td></tr>
+    <tr><td>Something an HTTP request triggers</td><td>A <code>...UseCase</code> class in Application, called by an endpoint in Host.</td></tr>
+    <tr><td>A query, a table, a column</td><td>The repository and <code>DbContext</code> in <code>&lt;Module&gt;.Infrastructure/Persistence</code>, plus one migration.</td></tr>
+    <tr><td>A message another module should receive</td><td>A record in <code>Sentra.Contracts</code>, a translation in <code>ContractTranslation.cs</code>, a route in <code>Messaging/&lt;Module&gt;Messaging.cs</code>.</td></tr>
+    <tr><td>A setting</td><td>An options class next to its user, bound and validated in the Host.</td></tr>
+    <tr><td>A new domain word</td><td>The glossary in <code>CLAUDE.md</code> first, then the class.</td></tr>
+  </tbody>
+</table></div>

@@ -1,0 +1,156 @@
+<!--
+title: How modules communicate
+order: 8
+summary: Topics, keys, the outbox and inbox, messages a module sends itself, retries and dead letters.
+-->
+<p class="lead">Modules talk to each other only through messages defined in <code>Sentra.Contracts</code>, carried by Kafka and sent and received by Wolverine. This chapter explains the rules of that conversation: what a message is, where it travels, why it is never lost and never applied twice, and what happens when handling one fails.</p>
+
+<h2>The two tools</h2>
+<div class="table"><table>
+  <thead><tr><th>Tool</th><th>What it is</th><th>Why it is used here</th></tr></thead>
+  <tbody>
+    <tr><td>Kafka</td><td>A log of messages, split into topics and partitions. Consumers read a partition in order and remember how far they got.</td><td>Keeps messages about one entity in order, lets several replicas of a worker share the load, and lets a new consumer read history from the start (ADR 0001).</td></tr>
+    <tr><td>Wolverine</td><td>A .NET messaging library. It finds handlers, routes messages to Kafka or to local queues, and stores messages in PostgreSQL for reliable delivery.</td><td>Gives the outbox, the inbox, scheduled messages, retries and dead letters without hand-written plumbing (ADR 0002).</td></tr>
+  </tbody>
+</table></div>
+<p>Each host configures both in one file: <code>Messaging/&lt;Module&gt;Messaging.cs</code> in its Infrastructure project (in Ingestion, <code>Messaging/IngestionMessaging.cs</code>). When you want to know what a host listens to and publishes, that file is the answer.</p>
+
+<h2>What a message is</h2>
+<p>A message in <code>Sentra.Contracts</code> looks like this:</p>
+<pre><code>[MessageIdentity("sentra.incident-escalated")]
+public sealed record IncidentEscalated(
+    TenantId TenantId,
+    Guid IncidentId,
+    string EntityKind,
+    string EntityId,
+    double Confidence,
+    IReadOnlyList&lt;string&gt; Reasons,
+    DateTimeOffset EscalatedAt);</code></pre>
+<ul>
+  <li><b>A sealed record</b> with a <code>TenantId</code>: every message belongs to exactly one tenant.</li>
+  <li><b>An identity of its own</b>, <code>sentra.incident-escalated</code>. That string is what travels on the wire, not the class name, so renaming the class changes nothing for a consumer.</li>
+  <li><b>Plain values only.</b> Guids, strings, numbers, times. Enums travel as strings whose allowed values are constants in the contracts (<code>ResponseActions</code>, <code>ApprovalDecisions</code>, <code>EscalationOutcomes</code>). No module's domain type appears in a contract.</li>
+</ul>
+<h3>Facts and commands</h3>
+<p>The name tells you which of two kinds a message is:</p>
+<div class="table"><table>
+  <thead><tr><th>Kind</th><th>Name</th><th>Meaning</th><th>Examples</th></tr></thead>
+  <tbody>
+    <tr><td>Fact</td><td>Past tense, the thing it happened to first</td><td>Something happened. Anyone may react; the sender does not care who.</td><td><code>AlertReceived</code>, <code>IncidentEscalated</code>, <code>ResponseActionHeld</code></td></tr>
+    <tr><td>Command</td><td>Imperative, the thing to act on last</td><td>A request to one receiver to do something.</td><td><code>RequestResponseAction</code>, <code>TriageIncident</code>, <code>ExecuteResponseAction</code></td></tr>
+  </tbody>
+</table></div>
+<h3>Domain events are not messages</h3>
+<p>Each module also has <b>domain events</b> in its Domain project, often with the same name as a contract message: <code>Sentra.Incidents.Domain.IncidentEscalated</code> and <code>Sentra.Contracts.IncidentEscalated</code>. They are different types on purpose. The domain event uses the module's own types (<code>IncidentId</code>, <code>Entity</code>, <code>Verdict</code>) and can change freely. The contract is a promise to other modules. <code>ContractTranslation.cs</code> in each Application project is the one place where the two meet (ADR 0009).</p>
+
+<h2>Who sends what to whom</h2>
+<figure class="diagram" data-d2="diagrams/topics.d2">
+  <figcaption>Figure 1. Publishers at the top, consumers at the bottom. Each consumer shows only the messages it has a handler for.</figcaption>
+</figure>
+<div class="table"><table>
+  <thead><tr><th>Message</th><th>Topic</th><th>Published by</th><th>Handled by</th></tr></thead>
+  <tbody>
+    <tr><td><code>AlertReceived</code></td><td><code>sentra.alerts</code></td><td>Ingestion API</td><td>Pipeline Worker: <code>AlertReceivedHandler</code></td></tr>
+    <tr><td><code>IncidentOpened</code></td><td><code>sentra.incidents</code></td><td>Pipeline Worker</td><td>Analyst API: <code>IncidentFactsHandler</code></td></tr>
+    <tr><td><code>AlertJoinedIncident</code></td><td><code>sentra.incidents</code></td><td>Pipeline Worker</td><td>Analyst API: <code>IncidentFactsHandler</code></td></tr>
+    <tr><td><code>IncidentTriaged</code> (with the trail and who decided)</td><td><code>sentra.incidents</code></td><td>Pipeline Worker</td><td>Analyst API: <code>IncidentFactsHandler</code></td></tr>
+    <tr><td><code>IncidentAutoResolved</code></td><td><code>sentra.incidents</code></td><td>Pipeline Worker</td><td>Analyst API: <code>IncidentFactsHandler</code></td></tr>
+    <tr><td><code>IncidentEscalated</code></td><td><code>sentra.incidents</code></td><td>Pipeline Worker</td><td>Analyst API: <code>IncidentEscalatedHandler</code></td></tr>
+    <tr><td><code>EscalationClosed</code></td><td><code>sentra.incidents</code></td><td>Analyst API</td><td>No handler yet</td></tr>
+    <tr><td><code>RequestResponseAction</code></td><td><code>sentra.responses</code></td><td>Pipeline Worker</td><td>Response Worker: <code>RequestResponseActionHandler</code></td></tr>
+    <tr><td><code>ResponseActionHeld</code> (with the approval deadline)</td><td><code>sentra.responses</code></td><td>Response Worker</td><td>Analyst API: <code>ResponseActionHeldHandler</code></td></tr>
+    <tr><td><code>ResponseActionExpired</code></td><td><code>sentra.responses</code></td><td>Response Worker</td><td>Analyst API: <code>ResponseActionExpiredHandler</code></td></tr>
+    <tr><td><code>ApprovalDecided</code></td><td><code>sentra.responses</code></td><td>Analyst API</td><td>Response Worker: <code>ApprovalDecidedHandler</code></td></tr>
+    <tr><td><code>ResponseActionApproved</code>, <code>Blocked</code>, <code>Executed</code>, <code>Failed</code></td><td><code>sentra.responses</code></td><td>Response Worker</td><td>No handler yet</td></tr>
+  </tbody>
+</table></div>
+<p>A host that listens to a topic receives everything on it, including what it published itself. Wolverine passes over a message the host has no handler for. A fact with no handler yet is still worth publishing: the topic keeps it, and a future consumer can read it from the start.</p>
+
+<h2>Topics, keys and order</h2>
+<ul>
+  <li><b>Three topics</b>, named in <code>Topics.cs</code>: <code>sentra.alerts</code>, <code>sentra.incidents</code>, <code>sentra.responses</code>. Each has 12 partitions and is created by whichever host starts first (<code>AutoProvision</code>).</li>
+  <li><b>One key everywhere</b>: <code>EntityPartitionKey.For(tenant, entityKind, entityId)</code>, for example <code>contoso:user:alice@contoso.example</code>. Kafka puts messages with the same key on the same partition, so everything about one entity of one tenant is read in the order it was written, on every topic.</li>
+  <li><b>One consumer group per host</b>: <code>sentra-pipeline</code>, <code>sentra-response</code>, <code>sentra-analyst</code>. Replicas of a host share its group, and Kafka divides the partitions among them. Different hosts have different groups, so each gets every message.</li>
+  <li><b>Sequential listeners</b>: <code>ListenToKafkaTopic(...).UseDurableInbox().Sequential()</code>. Handling in parallel would undo the order the key bought.</li>
+  <li><b>Earliest offset</b>: a host that starts for the first time reads its topics from the oldest message, so nothing sent before it existed is skipped.</li>
+</ul>
+<div class="note">Order holds per entity, not across entities and not across topics. A handler must not assume that the <code>IncidentOpened</code> for an incident was handled before a message about it from another topic. <code>IncidentFactsHandler</code> is written with that in mind: any fact about an incident it has not seen creates the row.</div>
+
+<h2>Never lost: the outbox</h2>
+<p>The classic bug of event-driven systems is the dual write: save to the database, then publish, and crash in between. Sentra never does two writes. A handler stores its outgoing messages in the same database transaction as its data.</p>
+<figure class="diagram" data-d2="diagrams/outbox.d2">
+  <figcaption>Figure 2. The outbox on the sending side and the inbox on the receiving side.</figcaption>
+</figure>
+<p>In code, the Application layer sees only a small port. This is the Incidents one:</p>
+<pre><code>public interface IIncidentsUnitOfWork
+{
+    Task CommitAsync(IReadOnlyCollection&lt;OutgoingMessage&gt; messages, CancellationToken ct);
+}</code></pre>
+<p>and Infrastructure implements it on the context of the message being handled (ADR 0021). The commit stores the data, the outgoing messages and the mark that the incoming message was handled, all in one transaction:</p>
+<pre><code>var handling = (MessageContext)context;
+var transaction = new EfCoreEnvelopeTransaction(db, handling);
+await handling.EnlistInOutboxAsync(transaction);
+
+db.Database.AutoSavepointsEnabled = false;   // the whole transaction is the unit that fails
+await using var dbTransaction = await db.Database.BeginTransactionAsync(ct);
+foreach (var outgoing in messages)
+{
+    await handling.PublishAsync(outgoing.Message,
+        new DeliveryOptions { PartitionKey = outgoing.PartitionKey, ScheduleDelay = outgoing.Delay });
+}
+
+await db.SaveChangesAsync(ct);
+await transaction.CommitAsync(ct);</code></pre>
+<p><code>OutgoingMessage</code> has three factory methods, and they are the whole vocabulary a handler has for sending:</p>
+<div class="table"><table>
+  <thead><tr><th>Factory</th><th>Goes to</th><th>Used for</th></tr></thead>
+  <tbody>
+    <tr><td><code>ToOtherModules(message, partitionKey)</code></td><td>A Kafka topic, chosen by the message's type</td><td>Every contract message.</td></tr>
+    <tr><td><code>ToThisModule(message)</code></td><td>This host's durable local queue, now</td><td><code>ExecuteResponseAction</code> after an approval.</td></tr>
+    <tr><td><code>ToThisModuleAfter(message, delay)</code></td><td>This host's durable local queue, later</td><td><code>TriageIncident</code>, <code>ExpireResponseAction</code>, a retry of <code>ExecuteResponseAction</code>.</td></tr>
+  </tbody>
+</table></div>
+<p>Which topic a contract message goes to is not the handler's business. It is routing, set once per message type in the messaging file: <code>options.PublishMessage&lt;IncidentEscalated&gt;().ToKafkaTopic(Topics.Incidents).UseDurableOutbox()</code>.</p>
+
+<h2>Never applied twice: the inbox and idempotent handlers</h2>
+<p>Kafka delivers at least once. After a crash or a rebalance a consumer may get a message again. Two layers deal with it:</p>
+<ol>
+  <li><b>The durable inbox.</b> Wolverine records each incoming message's id in the host's schema, and the handler's commit marks it handled in the same transaction as its change. A message with an id it has seen is skipped.</li>
+  <li><b>Handlers that are safe to run twice.</b> The inbox knows message ids, not business meaning. So handlers ask the business question too: <code>escalations.ExistsForAsync(tenant, incident)</code>, <code>actions.ExistsForAsync(tenant, incident)</code>, <code>incident.AwaitsTriageOf(count)</code>, <code>action.AwaitsExecution</code>. And under those sit unique indexes for the case of two replicas at the same instant.</li>
+</ol>
+<p>When you write a handler, ask: what if this exact message arrives again tomorrow? The answer must be "nothing changes".</p>
+
+<h2>Messages a module sends itself</h2>
+<figure class="diagram" data-d2="diagrams/self-messages.d2">
+  <figcaption>Figure 3. Commands that never leave their host. They are stored in PostgreSQL, so a restart does not lose a scheduled one.</figcaption>
+</figure>
+<p>These three commands are records in the module's Application project, not in the contracts, because no other module may send or see them. They are how Sentra does timers and follow-up work: instead of a background loop that scans for due rows, the handler that creates the need also schedules the message that will meet it, in the same transaction. <code>options.Policies.UseDurableLocalQueues()</code> is the line that makes them survive a restart.</p>
+
+<h2>How Wolverine finds a handler</h2>
+<p>There is no registration list. Wolverine scans the assembly named in <code>options.Discovery.IncludeAssembly(...)</code> for public classes whose name ends in <code>Handler</code> with a method named <code>Handle</code>, and matches each by the type of its first parameter. One class may handle several messages: <code>IncidentFactsHandler</code> has four <code>Handle</code> methods. The other parameters and the constructor's dependencies come from dependency injection.</p>
+
+<h2>When handling fails</h2>
+<p>Each messaging file ends with the host's failure policy. Read top to bottom, the first matching rule applies.</p>
+<div class="table"><table>
+  <thead><tr><th>Failure</th><th>Meaning</th><th>Policy</th><th>Hosts</th></tr></thead>
+  <tbody>
+    <tr><td><code>DbUpdateConcurrencyException</code></td><td>Two changes raced on one aggregate; this one lost.</td><td>Handle again, up to 3 times. The retry sees the winner's change.</td><td>Pipeline, Response</td></tr>
+    <tr><td><code>DbUpdateException</code> with a unique violation</td><td>Two replicas created the same row; this one lost.</td><td>Handle again once. The retry finds the first row and is done.</td><td>Analyst</td></tr>
+    <tr><td><code>ArgumentException</code></td><td>The message breaks the contract (an unknown entity kind, say). It will fail the same way every time.</td><td>Set aside as a dead letter at once.</td><td>Response, Analyst</td></tr>
+    <tr><td>Anything else</td><td>Probably passing: the database or the broker was away.</td><td>Retry after 100 ms, 500 ms, 2 s, then set aside as a dead letter.</td><td>Response, Analyst</td></tr>
+  </tbody>
+</table></div>
+<p>A <b>dead letter</b> is a message set aside after it kept failing, so the messages behind it on the partition are not blocked. It is stored in the host's Wolverine schema with the exception that stopped it. An operator can list and replay each host's own dead letters over HTTP on that host, the Analyst API, the Pipeline Worker and the Response Worker alike (<code>GET /dead-letters</code>, <code>POST /dead-letters/{id}/replay</code>; ADR 0013, 0026). The code is shared, in <code>Sentra.DeadLetters</code>, and lets in only the <code>operator</code> role. The Projection Worker has no HTTP port yet, so its dead letters are reachable only in the database for now.</p>
+
+<h2>Seeing it happen</h2>
+<p>Every host calls <code>AddSentraTelemetry()</code>, which exports logs, metrics and traces with OpenTelemetry, including Wolverine's spans for sending, receiving and handling a message (ADR 0008). A trace started by the HTTP request to the Ingestion API continues through Kafka into the Pipeline Worker and beyond. In the Aspire dashboard's trace view you can watch the journey of the chapter <a href="follow-an-alert.html">Follow an alert</a> as one picture. Inside <code>TriageIncident</code>, the triage agent's calls to the model and its lookups are spans of their own, with the tokens each call used. <code>AgentTriageEngine</code> wraps the model in the chat client's OpenTelemetry middleware, and every source named <code>Sentra.*</code> is exported. The <a href="../design/telemetry.html">telemetry design</a> lists what is instrumented and what is not yet.</p>
+
+<h2>Adding a message: the checklist</h2>
+<ol>
+  <li>Name it. Decide fact or command, and build the name from glossary words.</li>
+  <li>Add the sealed record to <code>Sentra.Contracts</code> with a <code>[MessageIdentity("sentra....")]</code> and a <code>TenantId</code>.</li>
+  <li>In the sending module: raise a domain event in the aggregate, and translate it in <code>ContractTranslation.cs</code> with the entity's partition key.</li>
+  <li>Route it in the sender's messaging file: <code>PublishMessage&lt;T&gt;().ToKafkaTopic(...)</code> with the durable outbox.</li>
+  <li>In the receiving module: add a <code>...Handler</code>, make sure the host listens to the topic, and make the handler safe to run twice.</li>
+  <li>The architecture tests list every identity that travels; add the new one there.</li>
+</ol>

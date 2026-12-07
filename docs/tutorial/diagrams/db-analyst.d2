@@ -1,0 +1,48 @@
+direction: right
+incidents: analyst.incidents {
+  shape: sql_table
+  id: uuid {constraint: primary_key}
+  tenant_id: "varchar(100)"
+  entity_kind: "varchar(20)"
+  entity_id: "varchar(200)"
+  opened_at: timestamptz
+  verdict: "varchar(20), null"
+  confidence: "double, null"
+  auto_resolved_at: "timestamptz, null"
+  changed_at: timestamptz
+}
+escalations: analyst.escalations {
+  shape: sql_table
+  id: uuid {constraint: primary_key}
+  tenant_id: "varchar(100)" {constraint: unique}
+  incident_id: uuid {constraint: unique}
+  entity_kind: "varchar(20)"
+  entity_id: "varchar(200)"
+  confidence: double
+  reasons: "text[]"
+  escalated_at: timestamptz
+  status: "varchar(20)"
+  claimed_by: "varchar(200), null"
+  claimed_at: "timestamptz, null"
+  outcome: "varchar(20), null"
+  closed_at: "timestamptz, null"
+  version: int
+}
+held: analyst.held_response_actions {
+  shape: sql_table
+  id: uuid {constraint: primary_key}
+  tenant_id: "varchar(100)"
+  incident_id: uuid
+  kind: "varchar(20)"
+  target_kind: "varchar(20)"
+  target_id: "varchar(200)"
+  reason: text
+  held_at: timestamptz
+  decision: "varchar(20), null"
+  decided_by: "varchar(200), null"
+  decided_at: "timestamptz, null"
+  expired_at: "timestamptz, null"
+  version: int
+}
+escalations.incident_id -> incidents.id: "joined in the incident list\n(no foreign key)" {style.stroke-dash: 4}
+held.incident_id -> incidents.id: "by value" {style.stroke-dash: 4}

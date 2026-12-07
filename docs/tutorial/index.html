@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start here · Sentra developer tutorial</title>
+<style>
+  /* Layout: a sticky rail (contents + document facts) beside one reading column; diagrams take the full column width. */
+  :root {
+    --paper: #f5f6f8; --surface: #ffffff; --ink: #131722; --muted: #5a6474;
+    --rule: #e1e5eb; --rule-strong: #c5ccd6; --tint: #eaeef5; --dot: #d3d9e2;
+    --accent: #2f5bea; --accent-soft: #e4ebff;
+    --ok: #1f8a4c; --warn: #b7791f; --off: #6b7280;
+    --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+      --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+      --accent: #8aa6ff; --accent-soft: #1c2742;
+      --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+    --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+    --accent: #8aa6ff; --accent-soft: #1c2742;
+    --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 var(--font-body); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  .page { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 64px; max-width: 1260px; margin: 0 auto; padding: 0 32px; }
+
+  /* Rail */
+  .rail { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 44px 0 32px; display: flex; flex-direction: column; gap: 32px; }
+  .brand { font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+  .brand b { color: var(--accent); font-weight: 600; }
+  .up { font-size: 14px; text-decoration: none; }
+  .up:hover { text-decoration: underline; }
+  .toc { display: flex; flex-direction: column; }
+  .toc a { padding: 7px 0 7px 16px; border-left: 2px solid var(--rule); color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .toc a:hover { color: var(--ink); }
+  .toc a.active { color: var(--ink); border-left-color: var(--accent); font-weight: 600; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; font-size: 13.5px; align-items: baseline; }
+  .facts dt { font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .facts dd { margin: 0; }
+  .status { display: inline-block; padding: 2px 10px; border-radius: 999px; font: 600 11.5px var(--font-mono); letter-spacing: 0.04em;
+            color: var(--warn); border: 1px solid currentColor; }
+  .status[data-status="accepted"] { color: var(--ok); }
+  .status[data-status="superseded"] { color: var(--off); }
+
+  /* Reading column */
+  main { min-width: 0; padding: 60px 0 140px; counter-reset: section; }
+  .eyebrow { margin: 0; font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+  h1 { margin: 12px 0 22px; font: 650 clamp(2.1rem, 4.2vw, 3rem)/1.08 var(--font-display); letter-spacing: -0.025em; text-wrap: balance; }
+  .lead { margin: 0; max-width: 60ch; font-size: 1.22rem; line-height: 1.55; color: var(--ink); }
+  h2 { counter-increment: section; display: flex; align-items: baseline; gap: 16px; margin: 80px 0 18px; padding-top: 28px; border-top: 1px solid var(--rule);
+       font: 650 1.5rem/1.25 var(--font-display); letter-spacing: -0.012em; text-wrap: balance; scroll-margin-top: 12px; }
+  h2::before { content: counter(section, decimal-leading-zero); font: 500 13px var(--font-mono); letter-spacing: 0.06em; color: var(--accent); }
+  h3 { margin: 30px 0 8px; font: 600 1.02rem/1.4 var(--font-body); }
+  p, ul, ol { max-width: 68ch; }
+  p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 5px 0; }
+  li::marker { color: var(--accent); }
+  code { font: 0.87em var(--font-mono); background: var(--tint); padding: 2px 6px; border-radius: 5px; }
+  .note { max-width: 68ch; margin: 18px 0; padding: 14px 18px; border-radius: 12px; background: var(--accent-soft); font-size: 15px; }
+
+  .table { margin: 18px 0; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+  th { padding: 11px 16px; text-align: left; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+       background: var(--tint); border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 13px 16px; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { font-weight: 600; }
+
+  /* Cards linking to component pages */
+  .parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 18px 0; }
+  .parts a { display: block; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+  .parts a:hover { border-color: var(--accent); }
+  .parts b { display: block; margin-bottom: 4px; }
+  .parts span { font-size: 14px; color: var(--muted); line-height: 1.45; display: block; }
+
+  /* Diagram viewer */
+  figure.diagram { margin: 26px 0 10px; }
+  .diagram-view { position: relative; height: var(--frame-height, clamp(380px, 62vh, 640px)); border: 1px solid var(--rule); border-radius: 14px;
+                  background-color: var(--surface); background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 22px 22px;
+                  overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+  .diagram-view.dragging { cursor: grabbing; }
+  .diagram-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .diagram-stage svg { display: block; max-width: none !important; }
+  .diagram-stage a { cursor: pointer; }
+  .diagram-tools { position: absolute; right: 14px; bottom: 14px; z-index: 2; display: flex; gap: 2px; padding: 4px;
+                   background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 11px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); }
+  .diagram-tools button { min-width: 34px; height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink);
+                          font: 500 13px var(--font-body); cursor: pointer; }
+  .diagram-tools button:hover { background: var(--tint); }
+  .diagram-hint { position: absolute; left: 16px; bottom: 18px; font: 11px var(--font-mono); color: var(--muted); pointer-events: none; }
+  figure.picture { margin: 22px 0; padding: 18px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); }
+  figure.picture svg { display: block; width: 100%; height: auto; max-width: 940px; margin: 0 auto; font-family: var(--font-sans, system-ui, sans-serif); }
+  figure.picture figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram.is-full::before { content: ""; position: fixed; inset: 0; z-index: 40; background: rgb(8 10 14 / 0.55); }
+  figure.diagram.is-full .diagram-view { position: fixed; inset: 20px; height: auto; z-index: 41; box-shadow: 0 30px 80px rgb(0 0 0 / 0.4); }
+  .diagram-error { padding: 18px 20px; border: 1px dashed var(--rule-strong); border-radius: 12px; color: var(--warn); font: 13px/1.5 var(--font-mono); white-space: pre-wrap; }
+
+
+  /* Tutorial additions: chapter list, code blocks, file trees, pager. */
+  .rail { gap: 26px; }
+  .chapters { display: flex; flex-direction: column; gap: 2px; }
+  .chapters a { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .chapters a i { font: 500 11px var(--font-mono); font-style: normal; color: var(--muted); min-width: 16px; }
+  .chapters a:hover { color: var(--ink); background: var(--tint); }
+  .chapters a.current { color: var(--ink); background: var(--accent-soft); font-weight: 600; }
+  .chapters a.current i { color: var(--accent); }
+  .rail-label { margin: 0 0 8px; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .toc a { padding: 5px 0 5px 14px; font-size: 13.5px; }
+  pre { max-width: 100%; margin: 16px 0; padding: 16px 18px; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); font: 13.5px/1.6 var(--font-mono); }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  pre .dim { color: var(--muted); }
+  pre.lang { position: relative; padding-top: 30px; }
+  .lang-label { position: absolute; top: 8px; right: 12px; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 16px 0; }
+  .compare > pre { margin: 0; }
+  @media (max-width: 1600px) { .compare { grid-template-columns: minmax(0, 1fr); } }
+  td code, th code { white-space: nowrap; }
+  td.wrap code { white-space: normal; }
+  .steps { counter-reset: step; list-style: none; padding-left: 0; max-width: 72ch; }
+  .steps > li { counter-increment: step; position: relative; margin: 0 0 16px; padding-left: 44px; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 600 13px/28px var(--font-mono); text-align: center; }
+  .where { font: 12.5px var(--font-mono); color: var(--muted); display: block; margin-top: 3px; }
+  .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 90px; padding-top: 28px; border-top: 1px solid var(--rule); }
+  .pager a { display: block; padding: 14px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 600; }
+  .pager a:hover { border-color: var(--accent); }
+  .pager a.next { text-align: right; }
+  .pager small { display: block; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  @media (max-width: 920px) { .onpage { display: none; } }
+
+  @media (max-width: 920px) {
+    .page { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 20px; }
+    .rail { position: static; height: auto; overflow: visible; padding: 28px 0 0; gap: 20px; }
+    .toc { display: none; }
+    main { padding-top: 36px; }
+    .diagram-hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<aside class="rail">
+  <a class="brand" href="index.html"><b>Sentra</b> / developer tutorial</a>
+  <nav class="chapters" aria-label="Chapters">
+    <a href="index.html" class="current" aria-current="page"><i>1</i>Start here</a>
+    <a href="solution-layout.html"><i>2</i>The solution layout</a>
+    <a href="follow-an-alert.html"><i>3</i>Follow an alert</a>
+    <a href="process.html"><i>4</i>The system as a process</a>
+    <a href="simulator.html"><i>5</i>The simulator and outside systems</a>
+    <a href="ingestion.html"><i>6</i>Ingestion module</a>
+    <a href="incidents.html"><i>7</i>Incidents module</a>
+    <a href="response.html"><i>8</i>Response module</a>
+    <a href="analyst.html"><i>9</i>Analyst module and the web app</a>
+    <a href="web-app.html"><i>10</i>The web app</a>
+    <a href="messaging.html"><i>11</i>How modules communicate</a>
+    <a href="database.html"><i>12</i>The database</a>
+    <a href="hosts.html"><i>13</i>Hosts, scaling and the modular monolith</a>
+    <a href="working-here.html"><i>14</i>Working in the code base</a>
+  </nav>
+  <div class="onpage">
+    <p class="rail-label">On this page</p>
+    <nav class="toc" aria-label="On this page"></nav>
+  </div>
+</aside>
+
+<main>
+<p class="eyebrow">Chapter 1 of 14</p>
+<h1>Start here</h1>
+<p class="lead">Sentra takes security alerts from customer organisations, groups them into incidents, lets an LLM agent judge each incident, and then closes it, hands it to a human analyst, or answers it with a response action that the tenant's guardrails approve, block or hold. This tutorial walks you through the code that does that, in the order a new developer needs it.</p>
+
+<h2>What Sentra does</h2>
+<p>Keep this one story in your head. Everything in the code base is a step of it.</p>
+<figure class="picture">
+<svg viewBox="0 0 920 470" role="img" aria-label="Alerts from a tenant's security tools are grouped into incidents and triaged by an LLM agent. A benign verdict closes the incident, a suspicious one goes to an analyst, a malicious one asks for a response action that the guardrail policy approves, blocks or holds for an analyst; an approved action is carried out by the executor on the tenant's users and devices, and every step is kept in the audit log.">
+  <defs>
+    <marker id="bp-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="var(--ink)"/></marker>
+  </defs>
+  <style>
+    .bp-box { fill: var(--surface); stroke: var(--rule-strong); stroke-width: 1.4; }
+    .bp-step { fill: var(--surface); stroke: var(--accent); stroke-width: 1.6; }
+    .bp-line { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+    .bp-dash { stroke-dasharray: 5 4; }
+    .bp-title { font-size: 14px; font-weight: 700; fill: var(--ink); }
+    .bp-text { font-size: 12px; fill: var(--muted); }
+    .bp-dark { font-size: 12px; fill: #1F2328; }
+    .bp-dark-title { font-size: 14px; font-weight: 700; fill: #1F2328; }
+    .bp-num { font-size: 12px; font-weight: 700; fill: var(--surface); }
+    .bp-label { font-size: 11.5px; fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
+  </style>
+
+  <!-- The tenant's security tools -->
+  <rect class="bp-box bp-dash" x="10" y="50" width="160" height="110" rx="12"/>
+  <path d="M90 66 l22 8 v16 c0 15 -10 24 -22 29 c-12 -5 -22 -14 -22 -29 v-16 z" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+  <path d="M81 92 l6 6 l12 -12" fill="none" stroke="var(--accent)" stroke-width="2"/>
+  <text class="bp-title" x="90" y="136" text-anchor="middle">Tenant</text>
+  <text class="bp-text" x="90" y="152" text-anchor="middle">security tools</text>
+  <path class="bp-line" d="M170 105 H222" marker-end="url(#bp-arrow)"/>
+  <text class="bp-label" x="196" y="96" text-anchor="middle">alerts</text>
+
+  <!-- Sentra -->
+  <rect x="200" y="10" width="520" height="450" rx="18" fill="var(--accent-soft)" fill-opacity="0.35" stroke="var(--accent)" stroke-width="1.2"/>
+  <text x="222" y="36" font-size="15" font-weight="800" fill="var(--accent)" letter-spacing="1.5">SENTRA</text>
+
+  <rect class="bp-step" x="224" y="60" width="150" height="90" rx="12"/>
+  <circle cx="246" cy="82" r="11" fill="var(--accent)"/><text class="bp-num" x="246" y="86" text-anchor="middle">1</text>
+  <text class="bp-title" x="264" y="87">Group</text>
+  <text class="bp-text" x="238" y="112">alerts about one user</text>
+  <text class="bp-text" x="238" y="128">or device, close in time,</text>
+  <text class="bp-text" x="238" y="144">become one incident</text>
+  <path class="bp-line" d="M374 105 H410" marker-end="url(#bp-arrow)"/>
+
+  <rect class="bp-step" x="412" y="60" width="150" height="90" rx="12"/>
+  <circle cx="434" cy="82" r="11" fill="var(--accent)"/><text class="bp-num" x="434" y="86" text-anchor="middle">2</text>
+  <text class="bp-title" x="452" y="87">Triage</text>
+  <text class="bp-text" x="426" y="112">an LLM agent looks at</text>
+  <text class="bp-text" x="426" y="128">sign-ins and past</text>
+  <text class="bp-text" x="426" y="144">incidents: a verdict</text>
+  <path class="bp-line" d="M562 105 H598" marker-end="url(#bp-arrow)"/>
+
+  <path d="M640 69 L676 105 L640 141 L604 105 Z" class="bp-box" stroke="var(--ink)"/>
+  <text class="bp-title" x="640" y="110" text-anchor="middle" font-size="12.5">Verdict</text>
+
+  <!-- Three endings -->
+  <path class="bp-line" d="M640 141 V172 M299 172 H640 M299 172 V196 M487 172 V196 M640 172 V196" />
+  <path class="bp-line" d="M299 190 V196 M487 190 V196 M640 190 V196" marker-end="url(#bp-arrow)"/>
+
+  <rect x="224" y="198" width="150" height="76" rx="12" fill="#E6F4EA" stroke="#2E7D32" stroke-width="1.6"/>
+  <text class="bp-dark-title" x="299" y="222" text-anchor="middle">Benign</text>
+  <text class="bp-dark" x="299" y="242" text-anchor="middle">incident closed;</text>
+  <text class="bp-dark" x="299" y="258" text-anchor="middle">nobody is bothered</text>
+
+  <rect x="412" y="198" width="150" height="76" rx="12" fill="#FDE8E8" stroke="#C62828" stroke-width="1.6"/>
+  <text class="bp-dark-title" x="487" y="222" text-anchor="middle">Malicious</text>
+  <text class="bp-dark" x="487" y="242" text-anchor="middle">a response action:</text>
+  <text class="bp-dark" x="487" y="258" text-anchor="middle">isolate / disable</text>
+
+  <rect x="570" y="198" width="140" height="76" rx="12" fill="#FFF4E0" stroke="#E08A00" stroke-width="1.6"/>
+  <text class="bp-dark-title" x="640" y="222" text-anchor="middle">Suspicious</text>
+  <text class="bp-dark" x="640" y="242" text-anchor="middle">escalated to</text>
+  <text class="bp-dark" x="640" y="258" text-anchor="middle">an analyst</text>
+
+  <!-- Guardrails and the audit log -->
+  <path class="bp-line" d="M487 274 V304" marker-end="url(#bp-arrow)"/>
+  <rect class="bp-step" x="412" y="306" width="150" height="90" rx="12"/>
+  <circle cx="434" cy="328" r="11" fill="var(--accent)"/><text class="bp-num" x="434" y="332" text-anchor="middle">3</text>
+  <text class="bp-title" x="452" y="333">Guardrails</text>
+  <text class="bp-text" x="426" y="358">the tenant's policy</text>
+  <text class="bp-text" x="426" y="374">approves, blocks, or</text>
+  <text class="bp-text" x="426" y="390">holds it for approval</text>
+
+  <path class="bp-line bp-dash" d="M412 351 H378" marker-end="url(#bp-arrow)"/>
+  <path d="M234 322 v56 c0 9 30 14 65 14 s65 -5 65 -14 v-56" class="bp-box"/>
+  <ellipse cx="299" cy="322" rx="65" ry="12" class="bp-box"/>
+  <text class="bp-title" x="299" y="350" text-anchor="middle">Audit log</text>
+  <text class="bp-text" x="299" y="368" text-anchor="middle">every step:</text><text class="bp-text" x="299" y="383" text-anchor="middle">what, who, when</text>
+
+  <!-- The analyst -->
+  <circle cx="815" cy="196" r="17" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+  <path d="M783 254 c0 -22 14 -34 32 -34 s32 12 32 34 z" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+  <text class="bp-title" x="815" y="276" text-anchor="middle">Analyst</text>
+  <path class="bp-line" d="M710 236 H778" marker-end="url(#bp-arrow)"/>
+  <text class="bp-label" x="744" y="228" text-anchor="middle">investigates</text>
+  <path class="bp-line" d="M562 330 H815 V286" marker-end="url(#bp-arrow)"/>
+  <text class="bp-label" x="690" y="322" text-anchor="middle">held: approve or reject?</text>
+
+  <!-- Execution in the tenant's environment -->
+  <path class="bp-line" d="M562 380 H758" marker-end="url(#bp-arrow)"/>
+  <text class="bp-label" x="650" y="372" text-anchor="middle">approved</text>
+  <rect class="bp-box" x="760" y="355" width="120" height="50" rx="12"/>
+  <text class="bp-title" x="820" y="385" text-anchor="middle">Executor</text>
+  <path class="bp-line" d="M820 405 V423" marker-end="url(#bp-arrow)"/>
+  <rect class="bp-box bp-dash" x="740" y="425" width="160" height="40" rx="12"/>
+  <text class="bp-text" x="820" y="450" text-anchor="middle">tenant's users and devices</text>
+</svg>
+  <figcaption>Figure 1. The big picture, in business words only: alerts come in from a tenant, Sentra groups and judges them, and the verdict decides who hears of it next.</figcaption>
+</figure>
+<ol class="steps">
+  <li>A <b>tenant</b> (one customer organisation) sends an <b>alert</b>: a single security signal about an <b>entity</b>, which is a user or a device.</li>
+  <li>Alerts about the same entity that arrive within a time window are grouped into one <b>incident</b>.</li>
+  <li>Once the incident has been quiet for a moment, it is <b>triaged</b>. The result is a <b>verdict</b>: benign, suspicious or malicious, with a confidence and reasons.</li>
+  <li>The verdict decides what happens next:
+    <ul>
+      <li><b>benign</b>: the incident is auto-resolved. Nobody is bothered.</li>
+      <li><b>suspicious</b>: the incident is <b>escalated</b> to a human <b>analyst</b>, who claims it and closes it with an <b>outcome</b> (true positive or false positive).</li>
+      <li><b>malicious</b>: a <b>response action</b> is requested (isolate the device, disable the user). The tenant's <b>guardrail policy</b> approves it, blocks it, or holds it for an analyst's <b>approval decision</b>. An approved action is carried out by the <b>executor</b>, and every step lands in the <b>audit log</b>.</li>
+    </ul>
+  </li>
+</ol>
+<div class="note">The bold words are the project's ubiquitous language. They mean exactly this in code, tests, messages and documents. The full glossary is at the top of <code>CLAUDE.md</code> in the repository root; read it once before you read code.</div>
+
+<h2>The system on one page</h2>
+<p>Sentra is a <b>modular monolith</b>: one solution and one database, but five separately running processes (hosts). The hosts never call each other. They talk only through messages on three Kafka topics. How hosts scale, and why this is not microservices, is in <a href="hosts.html">Hosts, scaling and the modular monolith</a>.</p>
+<figure class="diagram" data-d2="diagrams/system-map.d2">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-d2-version="v0.9.0" preserveAspectRatio="xMinYMin meet" viewBox="0 0 934 1829"><svg class="d2-910279361 d2-svg" width="934" height="1829" viewBox="-19 -19 934 1829"><style type="text/css"><![CDATA[
+.appendix-icon {
+	filter: drop-shadow(0px 0px 32px rgba(31, 36, 58, 0.1));
+}
+.d2-910279361 .text-bold {
+	font-family: "d2-910279361-font-bold";
+}
+@font-face {
+	font-family: d2-910279361-font-bold;
+	src: url("data:application/font-woff;base64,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");
+}
+.d2-910279361 .text-italic {
+	font-family: "d2-910279361-font-italic";
+}
+@font-face {
+	font-family: d2-910279361-font-italic;
+	src: url("data:application/font-woff;base64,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");
+}]]></style><style type="text/css"><![CDATA[.shape {
+  shape-rendering: geometricPrecision;
+  stroke-linejoin: round;
+}
+.connection {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.blend {
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+}
+
+		.d2-910279361 .fill-N1{fill:#0A0F25;}
+		.d2-910279361 .fill-N2{fill:#676C7E;}
+		.d2-910279361 .fill-N5{fill:#DEE1EB;}
+		.d2-910279361 .fill-N7{fill:#FFFFFF;}
+		.d2-910279361 .fill-B1{fill:#0D32B2;}
+		.d2-910279361 .fill-B2{fill:#0D32B2;}
+		.d2-910279361 .fill-B6{fill:#F7F8FE;}
+		.d2-910279361 .fill-AA4{fill:#EDF0FD;}
+		.d2-910279361 .stroke-B1{stroke:#0D32B2;}
+		.d2-910279361 .stroke-B2{stroke:#0D32B2;}.appendix text.text{fill:#0A0F25}.md{--color-fg-default:#0A0F25;--color-fg-muted:#676C7E;--color-fg-subtle:#9499AB;--color-canvas-default:#FFFFFF;--color-canvas-subtle:#EEF1F8;--color-border-default:#0D32B2;--color-border-muted:#0D32B2;--color-neutral-muted:#EEF1F8;--color-accent-fg:#0D32B2;--color-accent-emphasis:#0D32B2;--color-attention-subtle:#676C7E;--color-danger-fg:red;}.light-code{display: block}.dark-code{display: none}@media screen and (prefers-color-scheme:dark){
+		.d2-910279361 .fill-N1{fill:#CDD6F4;}
+		.d2-910279361 .fill-N2{fill:#BAC2DE;}
+		.d2-910279361 .fill-N5{fill:#45475A;}
+		.d2-910279361 .fill-N7{fill:#1E1E2E;}
+		.d2-910279361 .fill-B1{fill:#CBA6f7;}
+		.d2-910279361 .fill-B2{fill:#CBA6f7;}
+		.d2-910279361 .fill-B6{fill:#313244;}
+		.d2-910279361 .fill-AA4{fill:#45475A;}
+		.d2-910279361 .stroke-B1{stroke:#CBA6f7;}
+		.d2-910279361 .stroke-B2{stroke:#CBA6f7;}.appendix text.text{fill:#CDD6F4}.md{--color-fg-default:#CDD6F4;--color-fg-muted:#BAC2DE;--color-fg-subtle:#A6ADC8;--color-canvas-default:#1E1E2E;--color-canvas-subtle:#313244;--color-border-default:#CBA6f7;--color-border-muted:#CBA6f7;--color-neutral-muted:#313244;--color-accent-fg:#CBA6f7;--color-accent-emphasis:#CBA6f7;--color-attention-subtle:#BAC2DE;--color-danger-fg:red;}.light-code{display: none}.dark-code{display: block}}]]></style><defs>
+	<filter id="shadow-filter" width="200%" height="200%" x="-50%" y="-50%">
+		<feGaussianBlur stdDeviation="1.7 " in="SourceGraphic"></feGaussianBlur>
+		<feFlood flood-color="#3d4574" flood-opacity="0.4" result="ShadowFeFlood" in="SourceGraphic"></feFlood>
+		<feComposite in="ShadowFeFlood" in2="SourceAlpha" operator="in" result="ShadowFeComposite"></feComposite>
+		<feOffset dx="3" dy="5" result="ShadowFeOffset" in="ShadowFeComposite"></feOffset>
+		<feBlend in="SourceGraphic" in2="ShadowFeOffset" mode="normal" result="ShadowFeBlend"></feBlend>
+	</filter>
+</defs><g class="c291cmNlcw== external"><g class="shape" ><rect x="497" y="12" width="185" height="82" class=" stroke-B2 fill-B6" style="stroke-width:2;stroke-dasharray:8.000000,7.892511;" /></g><text x="589.5" y="50.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="589.5" dy="0">Alert sources</tspan><tspan x="589.5" dy="18.5">Simulator, web app</tspan></text></g><a href="./ingestion.html" xlink:href="./ingestion.html"><g class="aW5nZXN0aW9u part"><g class="shape" filter="url(#shadow-filter)" ><rect x="508" y="255" width="164" height="82" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="590" y="293.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="590" dy="0">Ingestion API</tspan><tspan x="590" dy="18.5">Sentra.Ingestion</tspan></text></g></a><a href="./messaging.html" xlink:href="./messaging.html"><g class="YWxlcnRz"><g class="shape" ><path d="M 399 508 H 540 C 564 508 564 538 564 541 C 564 544 564 574 540 574 H 399 C 375 574 375 544 375 541 C 375 538 375 508 399 508 Z" class=" stroke-B1 fill-N5" style="stroke-width:2;" /><path d="M 540 508 C 516 508 516 538 516 541 C 516 544 516 574 540 574" class=" stroke-B1 fill-N5" style="stroke-width:2;" /></g><text x="457.5" y="546.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">sentra.alerts</text></g></a><a href="./incidents.html" xlink:href="./incidents.html"><g class="cGlwZWxpbmU= part"><g class="shape" filter="url(#shadow-filter)" ><rect x="369" y="644" width="201" height="82" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="469.5" y="682.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="469.5" dy="0">Pipeline Worker</tspan><tspan x="469.5" dy="18.5">Sentra.Incidents.Host</tspan></text></g></a><g class="bGxt external"><g class="shape" ><rect x="12" y="947" width="166" height="82" class=" stroke-B2 fill-B6" style="stroke-width:2;stroke-dasharray:8.000000,7.892511;" /></g><text x="95" y="985.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="95" dy="0">LLM</tspan><tspan x="95" dy="18.5">Claude or Ollama</tspan></text></g><a href="./messaging.html" xlink:href="./messaging.html"><g class="aW5jaWRlbnRz"><g class="shape" ><path d="M 221 957 H 386 C 410 957 410 987 410 990 C 410 993 410 1023 386 1023 H 221 C 197 1023 197 993 197 990 C 197 987 197 957 221 957 Z" class=" stroke-B1 fill-N5" style="stroke-width:2;" /><path d="M 386 957 C 362 957 362 987 362 990 C 362 993 362 1023 386 1023" class=" stroke-B1 fill-N5" style="stroke-width:2;" /></g><text x="291.5" y="995.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">sentra.incidents</text></g></a><a href="./messaging.html" xlink:href="./messaging.html"><g class="cmVzcG9uc2Vz"><g class="shape" ><path d="M 555 957 H 726 C 750 957 750 987 750 990 C 750 993 750 1023 726 1023 H 555 C 531 1023 531 993 531 990 C 531 987 531 957 555 957 Z" class=" stroke-B1 fill-N5" style="stroke-width:2;" /><path d="M 726 957 C 702 957 702 987 702 990 C 702 993 702 1023 726 1023" class=" stroke-B1 fill-N5" style="stroke-width:2;" /></g><text x="628.5" y="995.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">sentra.responses</text></g></a><a href="./response.html" xlink:href="./response.html"><g class="cmVzcG9uc2U= part"><g class="shape" filter="url(#shadow-filter)" ><rect x="613" y="1226" width="203" height="82" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="714.5" y="1264.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="714.5" dy="0">Response Worker</tspan><tspan x="714.5" dy="18.5">Sentra.Response.Host</tspan></text></g></a><a href="./analyst.html" xlink:href="./analyst.html"><g class="YW5hbHlzdGFwaQ== part"><g class="shape" filter="url(#shadow-filter)" ><rect x="379" y="1226" width="189" height="82" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="473.5" y="1264.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="473.5" dy="0">Analyst API</tspan><tspan x="473.5" dy="18.5">Sentra.Analyst.Host</tspan></text></g></a><a href="./hosts.html" xlink:href="./hosts.html"><g class="cHJvamVjdGlvbnM= part"><g class="shape" filter="url(#shadow-filter)" ><rect x="134" y="1226" width="216" height="82" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="242" y="1264.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="242" dy="0">Projection Worker</tspan><tspan x="242" dy="18.5">Sentra.Projections.Host</tspan></text></g></a><a href="./analyst.html" xlink:href="./analyst.html"><g class="d2Vi part"><g class="shape" filter="url(#shadow-filter)" ><rect x="337" y="1692" width="128" height="82" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="401" y="1730.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="401" dy="0">Web app</tspan><tspan x="401" dy="18.5">Sentra.Web</tspan></text></g></a><a href="./database.html" xlink:href="./database.html"><g class="ZGI="><g class="shape" ><path d="M 570 1512 C 570 1488 683 1488 695 1488 C 708 1488 820 1488 820 1512 V 1598 C 820 1622 708 1622 695 1622 C 683 1622 570 1622 570 1598 V 1512 Z" class=" stroke-B1 fill-AA4" style="stroke-width:2;" /><path d="M 570 1512 C 570 1536 683 1536 695 1536 C 708 1536 820 1536 820 1512" class=" stroke-B1 fill-AA4" style="stroke-width:2;" /></g><text x="695" y="1564.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="695" dy="0">PostgreSQL, database sentra</tspan><tspan x="695" dy="18.5">a schema per host</tspan></text></g></a><g class="KHNvdXJjZXMgLSZndDsgaW5nZXN0aW9uKVswXQ=="><marker id="mk-d2-910279361-3488378134" markerWidth="10" markerHeight="12" refX="7" refY="6" viewBox="0 0 10 12" orient="auto" markerUnits="userSpaceOnUse"> <polygon points="0,0 10,6 0,12" class="connection fill-B1" stroke-width="2" /> </marker><path d="M 590.382996 96 L 590.382996 251" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-910279361-3488378134)" mask="url(#d2-910279361)" /><text x="590.5" y="180" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">POST alert</text></g><g class="KGluZ2VzdGlvbiAtJmd0OyBhbGVydHMpWzBd"><path d="M 563.049988 339 L 563.049988 367 S 563.049988 377 553.049988 377 L 480.498993 377 S 470.498993 377 470.460902 386.999927 L 470.015236 504.000029" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-910279361-3488378134)" mask="url(#d2-910279361)" /><text x="471.5" y="383" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">AlertReceived</text></g><g class="KGFsZXJ0cyAtJmd0OyBwaXBlbGluZSlbMF0="><path d="M 470 576 L 470 640" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-910279361-3488378134)" mask="url(#d2-910279361)" /></g><g class="KHBpcGVsaW5lIC0mZ3Q7IGxsbSlbMF0="><path d="M 410.199005 728 L 410.199005 756 S 410.199005 766 400.199005 766 L 105 766 S 95 766 95 776 L 95 943" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-910279361-3488378134)" mask="url(#d2-910279361)" /><text x="182" y="772" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">triage</text></g><g class="KHBpcGVsaW5lIC0mZ3Q7IGluY2lkZW50cylbMF0="><path d="M 450.399994 728 L 450.399994 806 S 450.399994 816 440.399994 816 L 314.5 816 S 304.5 816 304.535211 825.999938 L 304.985916 954.000025" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-910279361-3488378134)" mask="url(#d2-910279361)" /><text x="351.5" y="822" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">incident facts</text></g><g class="KHBpcGVsaW5lIC0mZ3Q7IHJlc3BvbnNlcylbMF0="><path d="M 490.598999 728 L 490.598999 806 S 490.598999 816 500.598999 816 L 630.749023 816 S 640.749023 816 640.766698 825.999984 L 640.99293 954.000006" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-910279361-3488378134)" mask="url(#d2-910279361)" /><text x="592" y="822" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">RequestResponseAction</text></g><g class="KHJlc3BvbnNlcyAmbHQ7LSZndDsgcmVzcG9uc2UpWzBd"><marker id="mk-d2-910279361-2451250203" markerWidth="10" markerHeight="12" refX="3" refY="6" viewBox="0 0 10 12" orient="auto" markerUnits="userSpaceOnUse"> <polygon points="10,0 0,6 10,12" class="connection fill-B1" stroke-width="2" /> </marker><path d="M 715.004931 1027.999997 L 715.244092 1222.000003" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-start="url(#mk-d2-910279361-2451250203)" marker-end="url(#mk-d2-910279361-3488378134)" mask="url(#d2-910279361)" /><text x="715.5" y="1123" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px"><tspan x="715.5" dy="0">requests, decisions in</tspan><tspan x="715.5" dy="18.5">action facts out</tspan></text></g><g class="KGluY2lkZW50cyAmbHQ7LSZndDsgYW5hbHlzdGFwaSlbMF0="><path d="M 400 1024 L 400 1222" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-start="url(#mk-d2-910279361-2451250203)" marker-end="url(#mk-d2-910279361-3488378134)" mask="url(#d2-910279361)" /><text x="400" y="1121" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px"><tspan x="400" dy="0">facts in</tspan><tspan x="400" dy="18.5">EscalationClosed out</tspan></text></g><g class="KHJlc3BvbnNlcyAmbHQ7LSZndDsgYW5hbHlzdGFwaSlbMF0="><path d="M 548.990148 1026.999988 L 548.509852 1222.000012" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-start="url(#mk-d2-910279361-2451250203)" marker-end="url(#mk-d2-910279361-3488378134)" mask="url(#d2-910279361)" /><text x="548.5" y="1122" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px"><tspan x="548.5" dy="0">held actions in</tspan><tspan x="548.5" dy="18.5">ApprovalDecided out</tspan></text></g><g class="KGluY2lkZW50cyAtJmd0OyBwcm9qZWN0aW9ucylbMF0="><path d="M 242.997525 1025.999998 L 242.75495 1222.000003" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-910279361-3488378134)" mask="url(#d2-910279361)" /><text x="242.5" y="1131" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">incident facts</text></g><g class="KGFuYWx5c3RhcGkgJmx0Oy0mZ3Q7IHdlYilbMF0="><path d="M 401.06601 1312 L 401.06601 1688" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-start="url(#mk-d2-910279361-2451250203)" marker-end="url(#mk-d2-910279361-3488378134)" mask="url(#d2-910279361)" /><text x="401.5" y="1506" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">HTTP, SignalR</text></g><g class="KGluZ2VzdGlvbiAtJmd0OyBkYilbMF0="><marker id="mk-d2-910279361-2177206569" markerWidth="10" markerHeight="12" refX="7" refY="6" viewBox="0 0 10 12" orient="auto" markerUnits="userSpaceOnUse"> <polygon points="0,0 10,6 0,12" class="connection fill-B2" stroke-width="2" /> </marker><path d="M 617.716003 339 L 617.716003 367 S 617.716003 377 627.716003 377 L 873.083008 377 S 883.083008 377 883.083008 387 L 883.083008 1438 S 883.083008 1448 873.083008 1448 L 789.315979 1448 S 779.315979 1448 779.245763 1457.999753 L 779.028086 1489.000099" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:6.000000,5.919384;" marker-end="url(#mk-d2-910279361-2177206569)" mask="url(#d2-910279361)" /></g><g class="KHBpcGVsaW5lIC0mZ3Q7IGRiKVswXQ=="><path d="M 530.799988 728 L 530.799988 756 S 530.799988 766 540.799988 766 L 846.75 766 S 856.75 766 856.75 776 L 856.75 1388 S 856.75 1398 846.75 1398 L 747.650024 1398 S 737.650024 1398 737.688483 1407.999926 L 737.984617 1485.00003" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:6.000000,5.919384;" marker-end="url(#mk-d2-910279361-2177206569)" mask="url(#d2-910279361)" /></g><g class="KHJlc3BvbnNlIC0mZ3Q7IGRiKVswXQ=="><path d="M 695.98316 1310 L 695.999622 1484" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:6.000000,5.919384;" marker-end="url(#mk-d2-910279361-2177206569)" mask="url(#d2-910279361)" /></g><g class="KGFuYWx5c3RhcGkgLSZndDsgZGIpWzBd"><path d="M 505.75 1310 L 505.75 1338 S 505.75 1348 515.75 1348 L 644.315979 1348 S 654.315979 1348 654.293569 1357.999975 L 654.008964 1485.00001" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:6.000000,5.919384;" marker-end="url(#mk-d2-910279361-2177206569)" mask="url(#d2-910279361)" /></g><g class="KHByb2plY3Rpb25zIC0mZ3Q7IGRiKVswXQ=="><path d="M 242.75 1310 L 242.75 1388 S 242.75 1398 252.75 1398 L 602.648987 1398 S 612.648987 1398 612.685935 1407.999932 L 612.985221 1489.000027" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:6.000000,5.919384;" marker-end="url(#mk-d2-910279361-2177206569)" mask="url(#d2-910279361)" /></g><g transform="translate(656 239)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-910279361-NFXGOZLTORUW63Q)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-910279361-NFXGOZLTORUW63Q">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><g transform="translate(524 492)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-910279361-MFWGK4TUOM)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-910279361-MFWGK4TUOM">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><g transform="translate(554 628)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-910279361-OBUXAZLMNFXGK)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-910279361-OBUXAZLMNFXGK">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><g transform="translate(370 941)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-910279361-NFXGG2LEMVXHI4Y)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-910279361-NFXGG2LEMVXHI4Y">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><g transform="translate(710 941)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-910279361-OJSXG4DPNZZWK4Y)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-910279361-OJSXG4DPNZZWK4Y">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><g transform="translate(800 1210)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-910279361-OJSXG4DPNZZWK)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-910279361-OJSXG4DPNZZWK">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><g transform="translate(552 1210)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-910279361-MFXGC3DZON2GC4DJ)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-910279361-MFXGC3DZON2GC4DJ">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><g transform="translate(334 1210)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-910279361-OBZG62TFMN2GS33OOM)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-910279361-OBZG62TFMN2GS33OOM">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><g transform="translate(449 1676)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-910279361-O5SWE)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-910279361-O5SWE">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><g transform="translate(786 1482)" class="appendix-icon"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_3440_35088111-d2-910279361-MRRA)">
+<path d="M16 31.1109C24.3456 31.1109 31.1111 24.3454 31.1111 15.9998C31.1111 7.65415 24.3456 0.888672 16 0.888672C7.65436 0.888672 0.888885 7.65415 0.888885 15.9998C0.888885 24.3454 7.65436 31.1109 16 31.1109Z" fill="white" stroke="#DEE1EB"/>
+<path d="M14.3909 16.7965C14.7364 17.2584 15.1772 17.6406 15.6834 17.9171C16.1896 18.1938 16.7494 18.3582 17.3248 18.3993C17.9001 18.4405 18.4777 18.3575 19.0181 18.1559C19.5586 17.9543 20.0492 17.6389 20.4571 17.2309L22.8708 14.8173C23.6036 14.0586 24.0089 13.0425 23.9998 11.9877C23.9906 10.933 23.5676 9.92404 22.8217 9.17821C22.0759 8.43237 21.067 8.00931 20.0123 8.00015C18.9575 7.99098 17.9413 8.39644 17.1827 9.1292L15.7988 10.505" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17.609 15.1874C17.2635 14.7255 16.8227 14.3433 16.3165 14.0667C15.8103 13.7902 15.2505 13.6257 14.6752 13.5845C14.0998 13.5433 13.5223 13.6263 12.9819 13.8279C12.4414 14.0295 11.9506 14.345 11.5428 14.753L9.1292 17.1666C8.39644 17.9252 7.99098 18.9414 8.00015 19.9962C8.00931 21.0509 8.43237 22.0598 9.17821 22.8056C9.92405 23.5515 10.933 23.9745 11.9877 23.9837C13.0425 23.9928 14.0586 23.5875 14.8173 22.8547L16.193 21.4788" stroke="#2E3346" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<defs>
+<clipPath id="clip0_3440_35088111-d2-910279361-MRRA">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+</g><mask id="d2-910279361" maskUnits="userSpaceOnUse" x="-19" y="-19" width="934" height="1829">
+<rect x="-19" y="-19" width="934" height="1829" fill="white"></rect>
+<rect x="553" y="164" width="75" height="21" fill="black"></rect>
+<rect x="424" y="367" width="95" height="21" fill="black"></rect>
+<rect x="160" y="756" width="44" height="21" fill="black"></rect>
+<rect x="305" y="806" width="93" height="21" fill="black"></rect>
+<rect x="512" y="806" width="160" height="21" fill="black"></rect>
+<rect x="644" y="1107" width="143" height="37" fill="black"></rect>
+<rect x="329" y="1105" width="142" height="37" fill="black"></rect>
+<rect x="477" y="1106" width="143" height="37" fill="black"></rect>
+<rect x="196" y="1115" width="93" height="21" fill="black"></rect>
+<rect x="353" y="1490" width="97" height="21" fill="black"></rect>
+</mask></svg></svg>
+<figcaption>Figure 2. The five hosts, the three topics and the database. Dashed lines lead to the database, where each host owns a schema. Click a part to open its chapter.</figcaption>
+</figure>
+<div class="table"><table>
+  <thead><tr><th>Host</th><th>Project</th><th>Kind</th><th>Its job</th></tr></thead>
+  <tbody>
+    <tr><td>Ingestion API</td><td><code>src/Ingestion/Sentra.Ingestion</code></td><td>HTTP API</td><td>Accepts alerts, stores them, announces <code>AlertReceived</code>.</td></tr>
+    <tr><td>Pipeline Worker</td><td><code>src/Incidents/Sentra.Incidents.Host</code></td><td>Background worker</td><td>Groups alerts into incidents, triages them, announces what the verdict asks for.</td></tr>
+    <tr><td>Response Worker</td><td><code>src/Response/Sentra.Response.Host</code></td><td>Background worker</td><td>Decides on response actions with the guardrail policy, runs approvals, timeouts and execution, writes the audit log.</td></tr>
+    <tr><td>Projection Worker</td><td><code>src/Projections/Sentra.Projections.Host</code></td><td>Background worker</td><td>Keeps a row per incident from the incident facts, from which per-tenant numbers are computed.</td></tr>
+    <tr><td>Analyst API</td><td><code>src/Analyst/Sentra.Analyst.Host</code></td><td>HTTP API + SignalR</td><td>Gives analysts their escalations, held actions and the live incident list; takes their claims, closes and approval decisions. Also serves the per-tenant numbers the Projection Worker builds.</td></tr>
+  </tbody>
+</table></div>
+<p>Around the hosts sit a few supporting projects: <code>Sentra.Contracts</code> (the messages), <code>Sentra.ServiceDefaults</code> (telemetry), <code>Sentra.AppHost</code> (starts everything locally), <code>Sentra.Simulator</code> (sends example alerts) and <code>Sentra.Web</code> (the React app). Chapter 2 covers each.</p>
+
+<h2>Run it on your machine</h2>
+<h3>What you need</h3>
+<ul>
+  <li>The .NET SDK named in <code>global.json</code> (10.0.4xx).</li>
+  <li>Docker, running. The local environment and the integration tests start PostgreSQL and Kafka in containers.</li>
+  <li>Node.js, for the web app.</li>
+</ul>
+<h3>Start everything</h3>
+<pre><code>dotnet run --project src/Sentra.AppHost</code></pre>
+<p><code>src/Sentra.AppHost/AppHost.cs</code> is an Aspire app host. It starts a PostgreSQL container with a database named <code>sentra</code>, a Kafka container, the five hosts, and the web app's Vite dev server, and it hands each host its connection strings. Each host creates and migrates its own database schema when it starts, so there is no separate database setup step. The Aspire dashboard that opens shows every process, its logs, its address and its traces.</p>
+<h3>The triage model needs a decision from you</h3>
+<p>The Pipeline Worker's <code>appsettings.json</code> selects the LLM agent with Claude as the provider. Settings are validated at startup, and the worker refuses to start with that provider and no API key. The key is a secret: it comes from user secrets or the environment, never from a file in the repository.</p>
+<pre><code><span class="dim"># With a Claude API key</span>
+dotnet user-secrets set "Incidents:Triage:Claude:ApiKey" "&lt;your key&gt;" --project src/Incidents/Sentra.Incidents.Host
+
+<span class="dim"># Without one: let the fixed rules judge, and point the unused agent at Ollama so validation passes</span>
+dotnet user-secrets set "Incidents:Triage:Engine" "Rules" --project src/Incidents/Sentra.Incidents.Host
+dotnet user-secrets set "Incidents:Triage:Model:Provider" "Ollama" --project src/Incidents/Sentra.Incidents.Host</code></pre>
+<h3>Send some alerts</h3>
+<p>The web app has a scenario panel that posts a prepared set of alerts for the tenant you picked (<code>contoso</code> or <code>fabrikam</code>). From a terminal, the simulator does the same:</p>
+<pre><code>dotnet run --project src/Sentra.Simulator -- --tenant contoso --scenario phishing --url &lt;address of the Ingestion API&gt;</code></pre>
+<p>The scenarios are <code>phishing</code>, <code>impossible-travel</code> and <code>false-positive</code>, defined in <code>src/Sentra.Simulator/ScenarioCatalogue.cs</code>. Take the Ingestion API's address from the Aspire dashboard. The chapter <a href="simulator.html">The simulator and outside systems</a> explains how the simulator works and what it stands in for. Then watch the incident appear in the web app's list, and follow it across the hosts in the dashboard's trace view.</p>
+
+<h2>The chapters</h2>
+<p>Read chapters 2 and 3 first: where things are, then one alert followed end to end. After that the module chapters can be read in any order. The last chapters collect what all modules share: messaging, the database and how to work here.</p>
+<div class="parts">
+<a href="solution-layout.html"><b>2. The solution layout</b><span>Every folder and project, the layers inside a module, and the rules the build enforces.</span></a>
+<a href="follow-an-alert.html"><b>3. Follow an alert</b><span>One alert traced through every host, with the file that handles each step.</span></a>
+<a href="process.html"><b>4. The system as a process</b><span>Three swimlane (BPMN) diagrams: who does what, in which order, from alert to verdict, escalation and response action.</span></a>
+<a href="simulator.html"><b>5. The simulator and outside systems</b><span>How the simulator works, what stands in for Defender, Sentinel and Entra ID's sign-in logs, and where Entra ID sign-in and Microsoft Graph are connected.</span></a>
+<a href="ingestion.html"><b>6. Ingestion module</b><span>The front door: one endpoint that stores an alert and announces it, exactly once.</span></a>
+<a href="incidents.html"><b>7. Incidents module</b><span>Grouping alerts into incidents, the settle delay, and triage by an LLM agent with rules as the fallback.</span></a>
+<a href="response.html"><b>8. Response module</b><span>Response actions, guardrail policies, approval with a time limit, execution with retries, and the audit log.</span></a>
+<a href="analyst.html"><b>9. Analyst module and the web app</b><span>The API analysts work through, the live incident list over SignalR, and the React app on top.</span></a>
+<a href="web-app.html"><b>10. The web app</b><span>What the browser app looks like, what you can do with it today, how each screen gets its data, and what is still API-only.</span></a>
+<a href="messaging.html"><b>11. How modules communicate</b><span>Topics, keys, the outbox and inbox, messages a module sends itself, retries and dead letters.</span></a>
+<a href="database.html"><b>12. The database</b><span>One PostgreSQL database, a schema per module, every table and column, and the patterns that repeat.</span></a>
+<a href="hosts.html"><b>13. Hosts, scaling and the modular monolith</b><span>Which module runs in which process, how each host scales on its own, where scaling stops, and why this is a modular monolith and not microservices.</span></a>
+<a href="working-here.html"><b>14. Working in the code base</b><span>The tests, the red-green-refactor habit, the conventions, and recipes for common changes.</span></a>
+</div>
+
+<h2>The other documents</h2>
+<div class="table"><table>
+  <thead><tr><th>Where</th><th>What it holds</th><th>Read it when</th></tr></thead>
+  <tbody>
+    <tr><td><code>CLAUDE.md</code></td><td>The glossary and the rules of the code base: naming, idiomatic .NET, clean code, architecture, tests, working agreements.</td><td>Before your first change.</td></tr>
+    <tr><td><code>docs/adr/</code></td><td>Architecture decision records: one choice each, with the reasons and the options turned down.</td><td>When you wonder why something is the way it is.</td></tr>
+    <tr><td><code>docs/design/</code></td><td>Design documents per module and flow, with goals, alternatives and risks.</td><td>Before changing a module. View them with <code>node tools/serve-docs.mjs</code>.</td></tr>
+    <tr><td><code>docs/tutorial/</code></td><td>This tutorial: how the code is organised today.</td><td>Now.</td></tr>
+    <tr><td><a href="../user-guide/index.html"><code>docs/user-guide/</code></a></td><td>How to use Sentra as it is today, with screenshots: test alerts, the incident list, approvals, escalations, the dashboards.</td><td>Before this tutorial, to see what the code does from the outside.</td></tr>
+    <tr><td><a href="../java-guide/index.html"><code>docs/java-guide/</code></a></td><td>Sentra for Java developers: the .NET stack mapped onto Spring, JPA, Spring Kafka and JUnit, with code from this repository.</td><td>Before this tutorial, if C# is new to you.</td></tr>
+  </tbody>
+</table></div>
+<div class="note">The design documents describe the system as it is meant to be, so they mention parts that are not built yet. This tutorial describes only what is in <code>src/</code> today.</div>
+<nav class="pager" aria-label="Previous and next chapter"><span></span><a class="next" href="solution-layout.html"><small>Next</small>The solution layout</a></nav>
+</main>
+</div>
+
+<script type="module">
+  // Contents: one link per section heading, with the section in view highlighted.
+  const toc = document.querySelector('.toc');
+  const links = new Map();
+  for (const h of document.querySelectorAll('main h2')) {
+    h.id ||= h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.textContent = h.textContent;
+    toc.append(a);
+    links.set(h, a);
+  }
+  const spy = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      for (const a of links.values()) a.classList.remove('active');
+      links.get(e.target).classList.add('active');
+    }
+  }, { rootMargin: '0px 0px -75% 0px' });
+  for (const h of links.keys()) spy.observe(h);
+
+  for (const figure of document.querySelectorAll('figure.diagram')) {
+    const svg = figure.querySelector('svg');
+    if (svg) mountViewer(figure, svg);
+  }
+
+  // Wraps an SVG in a viewer: pan (drag, arrow keys), zoom (wheel, pinch, buttons, + and -), fit (0, double-click), expand (f, Esc).
+  // A click without dragging goes through to the diagram, so linked shapes open their page.
+  function mountViewer(figure, svg) {
+    const box = svg.viewBox && svg.viewBox.baseVal;
+    const w = box && box.width ? box.width : svg.getBoundingClientRect().width;
+    const h = box && box.height ? box.height : svg.getBoundingClientRect().height;
+    svg.removeAttribute('style');
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+
+    const view = document.createElement('div');
+    view.className = 'diagram-view';
+    view.tabIndex = 0;
+    view.setAttribute('role', 'group');
+    view.setAttribute('aria-label', 'Diagram. Drag to pan, scroll to zoom, plus and minus to zoom, zero to fit, F to expand.');
+    const stage = document.createElement('div');
+    stage.className = 'diagram-stage';
+    svg.replaceWith(view);
+    stage.append(svg);
+
+    const tools = document.createElement('div');
+    tools.className = 'diagram-tools';
+    const button = (label, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.title = title; b.setAttribute('aria-label', title);
+      b.addEventListener('click', fn);
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('dblclick', e => e.stopPropagation());
+      tools.append(b);
+      return b;
+    };
+    const hint = document.createElement('div');
+    hint.className = 'diagram-hint';
+    hint.textContent = svg.querySelector('a') ? 'click a part to open it · drag to pan · scroll to zoom' : 'drag to pan · scroll to zoom';
+    view.append(stage, tools, hint);
+    // The frame takes the diagram's shape, so a tall diagram is not shrunk into a short box.
+    const ideal = h * Math.min(1, (view.clientWidth - 48) / w) + 110;
+    view.style.setProperty('--frame-height', Math.round(Math.min(Math.max(ideal, 340), 1200)) + 'px');
+
+    const MIN = 0.1, MAX = 8;
+    let scale = 1, x = 0, y = 0;
+    const apply = () => { stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
+    const zoomAt = (cx, cy, factor) => {
+      const next = Math.min(MAX, Math.max(MIN, scale * factor));
+      x = cx - (cx - x) * (next / scale);
+      y = cy - (cy - y) * (next / scale);
+      scale = next;
+      apply();
+    };
+    const centre = () => [view.clientWidth / 2, view.clientHeight / 2];
+    const fit = () => {
+      scale = Math.min(view.clientWidth / w, view.clientHeight / h, 1.5) * 0.92;
+      x = (view.clientWidth - w * scale) / 2;
+      y = (view.clientHeight - h * scale) / 2;
+      apply();
+    };
+    const setFull = on => {
+      figure.classList.toggle('is-full', on);
+      full.textContent = on ? 'Close' : 'Expand';
+      document.documentElement.style.overflow = on ? 'hidden' : '';
+      if (on) view.focus();
+    };
+
+    button('−', 'Zoom out', () => zoomAt(...centre(), 0.8));
+    button('+', 'Zoom in', () => zoomAt(...centre(), 1.25));
+    button('Fit', 'Fit to view', fit);
+    const full = button('Expand', 'Expand to full window', () => setFull(!figure.classList.contains('is-full')));
+
+    view.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = view.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
+
+    const pointers = new Map();
+    let pinch = 0, start = [0, 0], moved = false;
+    view.addEventListener('pointerdown', e => {
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      start = [e.clientX, e.clientY];
+      moved = false;
+    });
+    view.addEventListener('pointermove', e => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      if (!moved && pointers.size === 1 && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) return;
+      if (!moved) { moved = true; view.setPointerCapture(e.pointerId); view.classList.add('dragging'); }
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pointers.size === 1) {
+        x += e.clientX - prev[0]; y += e.clientY - prev[1]; apply();
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const r = view.getBoundingClientRect();
+        if (pinch) zoomAt((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top, dist / pinch);
+        pinch = dist;
+      }
+    });
+    const release = e => {
+      pointers.delete(e.pointerId);
+      pinch = 0;
+      if (!pointers.size) view.classList.remove('dragging');
+    };
+    view.addEventListener('pointerup', release);
+    view.addEventListener('pointercancel', release);
+    view.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
+    view.addEventListener('dblclick', e => { if (!e.target.closest('a')) fit(); });
+
+    view.addEventListener('keydown', e => {
+      const step = 60;
+      const keys = {
+        '+': () => zoomAt(...centre(), 1.25), '=': () => zoomAt(...centre(), 1.25),
+        '-': () => zoomAt(...centre(), 0.8), '0': fit,
+        f: () => setFull(!figure.classList.contains('is-full')),
+        Escape: () => setFull(false),
+        ArrowLeft: () => { x += step; apply(); }, ArrowRight: () => { x -= step; apply(); },
+        ArrowUp: () => { y += step; apply(); }, ArrowDown: () => { y -= step; apply(); },
+      };
+      if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+    });
+
+    new ResizeObserver(fit).observe(view);
+    fit();
+  }
+</script>
+</body>
+</html>

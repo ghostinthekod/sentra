@@ -1,0 +1,28 @@
+direction: down
+classes: {
+  part: {style.shadow: true}
+}
+ingestion: Ingestion API {class: part}
+pipeline: Pipeline Worker {class: part}
+response: Response Worker {class: part}
+analyst: Analyst API {class: part}
+
+alerts: sentra.alerts {shape: queue}
+incidents: sentra.incidents {shape: queue}
+responses: sentra.responses {shape: queue}
+
+pipeline2: "Pipeline Worker\ngroup sentra-pipeline" {class: part}
+response2: "Response Worker\ngroup sentra-response" {class: part}
+analyst2: "Analyst API\ngroup sentra-analyst" {class: part}
+
+ingestion -> alerts: AlertReceived
+pipeline -> incidents: "IncidentOpened\nIncidentTriaged\nIncidentAutoResolved\nIncidentEscalated"
+pipeline -> responses: RequestResponseAction
+response -> responses: "ResponseActionApproved / Blocked / Held\nResponseActionExpired / Executed / Failed"
+analyst -> incidents: EscalationClosed
+analyst -> responses: ApprovalDecided
+
+alerts -> pipeline2: AlertReceived
+incidents -> analyst2: "IncidentOpened, IncidentTriaged,\nIncidentAutoResolved, IncidentEscalated"
+responses -> response2: "RequestResponseAction\nApprovalDecided"
+responses -> analyst2: "ResponseActionHeld\nResponseActionExpired"

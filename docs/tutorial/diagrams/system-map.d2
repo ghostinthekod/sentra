@@ -1,0 +1,35 @@
+direction: down
+classes: {
+  external: {style.stroke-dash: 4}
+  part: {style.shadow: true}
+}
+
+sources: "Alert sources\nSimulator, web app" {class: external}
+ingestion: "Ingestion API\nSentra.Ingestion" {class: part; link: ./ingestion.html}
+alerts: sentra.alerts {shape: queue; link: ./messaging.html}
+pipeline: "Pipeline Worker\nSentra.Incidents.Host" {class: part; link: ./incidents.html}
+llm: "LLM\nClaude or Ollama" {class: external}
+incidents: sentra.incidents {shape: queue; link: ./messaging.html}
+responses: sentra.responses {shape: queue; link: ./messaging.html}
+response: "Response Worker\nSentra.Response.Host" {class: part; link: ./response.html}
+analystapi: "Analyst API\nSentra.Analyst.Host" {class: part; link: ./analyst.html}
+projections: "Projection Worker\nSentra.Projections.Host" {class: part; link: ./hosts.html}
+web: "Web app\nSentra.Web" {class: part; link: ./analyst.html}
+db: "PostgreSQL, database sentra\na schema per host" {shape: cylinder; link: ./database.html}
+
+sources -> ingestion: POST alert
+ingestion -> alerts: AlertReceived
+alerts -> pipeline
+pipeline -> llm: triage
+pipeline -> incidents: incident facts
+pipeline -> responses: RequestResponseAction
+responses <-> response: "requests, decisions in\naction facts out"
+incidents <-> analystapi: "facts in\nEscalationClosed out"
+responses <-> analystapi: "held actions in\nApprovalDecided out"
+incidents -> projections: incident facts
+analystapi <-> web: HTTP, SignalR
+ingestion -> db {style.stroke-dash: 3}
+pipeline -> db {style.stroke-dash: 3}
+response -> db {style.stroke-dash: 3}
+analystapi -> db {style.stroke-dash: 3}
+projections -> db {style.stroke-dash: 3}

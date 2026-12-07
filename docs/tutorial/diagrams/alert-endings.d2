@@ -1,0 +1,22 @@
+shape: sequence_diagram
+pipeline: Pipeline Worker
+incidents: sentra.incidents
+analyst: Analyst API
+responses: sentra.responses
+response: Response Worker
+
+benign: benign {
+  pipeline -> incidents: IncidentAutoResolved
+}
+suspicious: suspicious {
+  pipeline -> incidents: IncidentEscalated
+  incidents -> analyst: IncidentEscalated
+  analyst -> analyst: "open escalation; analyst claims, closes"
+  analyst -> incidents: EscalationClosed
+}
+malicious: malicious {
+  pipeline -> responses: RequestResponseAction
+  responses -> response: RequestResponseAction
+  response -> response: guardrail policy decides
+  response -> responses: "ResponseActionApproved, Blocked or Held"
+}

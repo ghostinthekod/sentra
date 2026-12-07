@@ -1,0 +1,15 @@
+shape: sequence_diagram
+caller: Alert source
+endpoint: AlertEndpoints
+handler: ReceiveAlertHandler
+db: PostgreSQL
+kafka: sentra.alerts
+
+caller -> endpoint: POST alert
+endpoint -> endpoint: validate
+endpoint -> handler: HandleAsync
+handler -> db: source id known?
+handler -> db: "alert + AlertReceived,\none transaction"
+handler -> endpoint: receipt
+endpoint -> caller: 202 or 200
+db -> kafka: AlertReceived

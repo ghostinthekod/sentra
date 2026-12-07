@@ -1,0 +1,89 @@
+<!--
+title: Follow an alert
+order: 3
+summary: One alert traced through every host, with the file that handles each step.
+-->
+<p class="lead">The fastest way to learn the code base is to follow one alert from the HTTP request to its end. This chapter does that once, names the class behind every step, and shows the three ways the story can end. Keep the code open next to it.</p>
+
+<h2>The whole journey</h2>
+<figure class="diagram" data-d2="diagrams/alert-journey.d2">
+  <figcaption>Figure 1. From the HTTP request to a verdict.</figcaption>
+</figure>
+<p>What the verdict is decides which of three endings follows.</p>
+<figure class="diagram" data-d2="diagrams/alert-endings.d2">
+  <figcaption>Figure 2. The three endings. Only one of them happens for a given verdict.</figcaption>
+</figure>
+<p>Two things in these pictures are true everywhere in Sentra and are worth noticing now:</p>
+<ul>
+  <li><b>No host calls another host.</b> Every arrow between hosts passes through a Kafka topic.</li>
+  <li><b>Every arrow that leaves a host starts in that host's database.</b> A handler saves its change and its outgoing messages in one transaction; the messages are sent afterwards. The chapter <a href="messaging.html">How modules communicate</a> explains this outbox.</li>
+</ul>
+
+<h2>Step by step</h2>
+<p>The example is the simulator's <code>phishing</code> scenario for tenant <code>contoso</code>: three alerts about the user <code>alice@contoso.example</code>, of severity medium, high and high.</p>
+
+<h3>In the Ingestion API</h3>
+<ol class="steps">
+  <li><b>The request arrives.</b> <code>POST /tenants/contoso/alerts</code> reaches <code>AlertEndpoints.PostAsync</code>. The body is validated by the attributes on <code>PostAlertRequest</code>.
+    <span class="where">src/Ingestion/Sentra.Ingestion/Alerts/AlertEndpoints.cs</span></li>
+  <li><b>The alert is stored and announced.</b> <code>ReceiveAlertHandler</code> checks whether this tenant already sent this <code>SourceAlertId</code>. If not, it inserts the alert and publishes <code>AlertReceived</code> through the outbox, in one transaction. The caller gets 202 Accepted, or 200 OK for an alert already known.
+    <span class="where">src/Ingestion/Sentra.Ingestion/Alerts/ReceiveAlertHandler.cs</span></li>
+  <li><b>The message goes to Kafka.</b> Wolverine sends <code>AlertReceived</code> to the topic <code>sentra.alerts</code> with the key <code>contoso:user:alice@contoso.example</code>. The key puts every message about Alice on the same partition, so they stay in order.
+    <span class="where">src/Ingestion/Sentra.Ingestion/Messaging/IngestionMessaging.cs</span></li>
+</ol>
+
+<h3>In the Pipeline Worker</h3>
+<ol class="steps">
+  <li><b>The alert joins an incident.</b> <code>AlertReceivedHandler</code> looks for the latest incident of this entity. If one exists and <code>Incident.TryAdd</code> accepts the alert (the incident is open and the alert falls inside its 30-minute window), the alert joins it. Otherwise <code>Incident.Open</code> starts a new one.
+    <span class="where">src/Incidents/Sentra.Incidents.Application/AlertReceivedHandler.cs · Sentra.Incidents.Domain/Incident.cs</span></li>
+  <li><b>The change is committed with its messages.</b> For a new incident, <code>IncidentOpened</code> goes to <code>sentra.incidents</code>. In both cases the handler also sends a command to itself, <code>TriageIncident</code>, to be delivered after the settle delay (10 seconds), carrying how many alerts the incident holds now.
+    <span class="where">Sentra.Incidents.Application/TriageScheduling.cs · ContractTranslation.cs</span></li>
+  <li><b>The settle delay passes.</b> <code>TriageIncidentHandler</code> receives <code>TriageIncident</code>. If more alerts joined in the meantime, the alert count no longer matches and the handler does nothing: a newer <code>TriageIncident</code> is already on its way. For Alice, the first two commands are passed over and the third one, sent with the third alert, runs.
+    <span class="where">Sentra.Incidents.Application/TriageIncidentHandler.cs</span></li>
+  <li><b>The incident is judged.</b> <code>ITriageEngine.JudgeAsync</code> returns a verdict. With the agent enabled that is an LLM that may look up Alice's recent sign-ins and earlier incidents; if it fails or takes too long, fixed rules decide instead.
+    <span class="where">Sentra.Incidents.Application/FallbackTriageEngine.cs · Sentra.Incidents.Infrastructure/Triage/AgentTriageEngine.cs</span></li>
+  <li><b>The verdict is recorded and acted on.</b> <code>Incident.TryRecordVerdict</code> stores the verdict, raises <code>IncidentTriaged</code>, and then raises the event the verdict asks for. The handler commits; the messages go out.
+    <span class="where">Sentra.Incidents.Domain/Incident.cs, method ActOn</span></li>
+</ol>
+
+<h2>Ending one: benign</h2>
+<p>The incident's status becomes <code>Resolved</code> and <code>IncidentAutoResolved</code> goes to <code>sentra.incidents</code>. A resolved incident takes no more alerts: the next alert about the same entity opens a new incident. The Analyst API hears the facts and shows the incident as auto-resolved in the list. Nothing else happens.</p>
+
+<h2>Ending two: suspicious</h2>
+<ol class="steps">
+  <li><b>The incident is escalated, once.</b> <code>IncidentEscalated</code> goes to <code>sentra.incidents</code> with the verdict's confidence and reasons. A later suspicious verdict on the same incident does not announce it again.</li>
+  <li><b>The Analyst API opens an escalation.</b> <code>IncidentEscalatedHandler</code> stores an <code>Escalation</code> aggregate in the <code>analyst</code> schema.
+    <span class="where">src/Analyst/Sentra.Analyst.Application/IncidentEscalatedHandler.cs</span></li>
+  <li><b>An analyst works on it.</b> <code>GET /tenants/contoso/escalations</code> lists the open ones. <code>POST .../escalations/{id}/claim</code> makes it theirs; <code>POST .../escalations/{id}/close</code> closes it with an outcome. Each call goes endpoint → use case → <code>Escalation</code> aggregate.
+    <span class="where">Sentra.Analyst.Host/EscalationWorkEndpoints.cs · Sentra.Analyst.Application/ClaimEscalationUseCase.cs, CloseEscalationUseCase.cs</span></li>
+  <li><b>The close is announced.</b> <code>EscalationClosed</code> goes to <code>sentra.incidents</code>.</li>
+</ol>
+
+<h2>Ending three: malicious</h2>
+<p>Alice's incident, judged by the rules, ends here: its most severe alert is high, which the rules call malicious.</p>
+<ol class="steps">
+  <li><b>A response action is requested, once.</b> The Pipeline Worker sends the command <code>RequestResponseAction</code> to <code>sentra.responses</code>. It says which entity to answer, not which action to take: that is the Response module's decision.</li>
+  <li><b>The guardrail policy decides.</b> <code>RequestResponseActionHandler</code> loads the tenant's <code>GuardrailPolicy</code> (or a hold-everything default when the tenant has none) and calls <code>ResponseAction.Request</code>. A user is answered with "disable user", a device with "isolate device". The policy's decision makes the action Approved, Blocked or AwaitingApproval.
+    <span class="where">src/Response/Sentra.Response.Application/RequestResponseActionHandler.cs · Sentra.Response.Domain/ResponseAction.cs, GuardrailPolicy.cs</span></li>
+  <li><b>If held: an analyst decides, or time runs out.</b> <code>ResponseActionHeld</code> reaches the Analyst API, which lists the action under <code>GET /tenants/contoso/response-actions</code>. The analyst's <code>POST .../approve</code> or <code>.../reject</code> comes back as <code>ApprovalDecided</code>. Meanwhile the Response Worker has scheduled <code>ExpireResponseAction</code> to itself for the approval deadline. Whichever arrives first wins; the other changes nothing.
+    <span class="where">Sentra.Response.Application/ApprovalDecidedHandler.cs, ExpireResponseActionHandler.cs</span></li>
+  <li><b>If approved: the executor runs.</b> The approval is committed together with a command to itself, <code>ExecuteResponseAction</code>. Its handler asks the <code>IResponseActionExecutor</code> to carry the action out, retries up to three attempts with a growing pause, and announces <code>ResponseActionExecuted</code> or <code>ResponseActionFailed</code>.
+    <span class="where">Sentra.Response.Application/ExecuteResponseActionHandler.cs, CommandsForThisModule.cs</span></li>
+  <li><b>Every step is audited.</b> Each transition writes an <code>AuditEntry</code> in the same transaction as the change.
+    <span class="where">Sentra.Response.Application/ResponseActionTransitions.cs, AuditTranslation.cs</span></li>
+</ol>
+
+<h2>Meanwhile: the live incident list</h2>
+<p>Through all of this the Analyst API listens to <code>sentra.incidents</code>. <code>IncidentFactsHandler</code> keeps one small row per incident (opened, verdict, auto-resolved) in its own schema, and after every stored change <code>IncidentListAnnouncer</code> tells the browsers watching that tenant over SignalR. That is how the web app's list updates without reloading.</p>
+
+<h2>The pattern you just saw four times</h2>
+<p>Every handler in Sentra has the same shape. Once you recognise it, a new handler takes a minute to read:</p>
+<pre><code>public async Task Handle(SomeMessage message, CancellationToken ct)
+{
+    tenantScope.Enter(tenantId);                       <span class="dim">// 1. stay inside one tenant</span>
+    var aggregate = await repository.FindAsync(...);   <span class="dim">// 2. load</span>
+    var result = aggregate.DoTheBusinessThing(...);    <span class="dim">// 3. the aggregate decides, and raises domain events</span>
+    await unitOfWork.CommitAsync(                      <span class="dim">// 4. save + send, in one transaction</span>
+        [.. aggregate.ToMessagesForOtherModules()], ct);
+}</code></pre>
+<p>Expected outcomes (a duplicate, an action already decided, an expired approval) are return values and enums such as <code>ApprovalResult.NotAwaitingApproval</code>. Exceptions are kept for broken invariants and programming errors.</p>

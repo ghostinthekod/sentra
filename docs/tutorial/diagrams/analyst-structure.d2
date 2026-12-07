@@ -1,0 +1,26 @@
+direction: down
+classes: {
+  external: {style.stroke-dash: 4}
+}
+kafkain: "sentra.incidents\nsentra.responses" {shape: queue}
+web: "Web app" {class: external}
+handlers: "Message handlers\nIncidentListHandler, IncidentEscalatedHandler,\nResponseActionHeldHandler, ResponseActionExpiredHandler"
+endpoints: "Minimal API endpoints\nSentra.Analyst.Host"
+usecases: "Use cases\nClaimEscalation, CloseEscalation, DecideApproval"
+domain: "Aggregates\nIncident, Escalation, HeldResponseAction"
+db: "schema analyst" {shape: cylinder}
+kafkaout: "EscalationClosed, ApprovalDecided" {shape: queue}
+announcer: IncidentListAnnouncer
+hub: "IncidentsHub\nSignalR"
+
+kafkain -> handlers
+web -> endpoints: HTTP
+endpoints -> usecases
+handlers -> domain
+usecases -> domain
+domain -> db: repositories
+usecases -> kafkaout: outbox
+handlers -> announcer: after commit
+usecases -> announcer: after commit
+announcer -> hub
+hub -> web: incident facts

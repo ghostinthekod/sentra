@@ -1,0 +1,20 @@
+shape: sequence_diagram
+response: Response Worker
+responses: sentra.responses
+analyst: Analyst API
+web: Analyst
+executor: Executor
+
+response -> response: "hold action,\nschedule ExpireResponseAction"
+response -> responses: ResponseActionHeld
+responses -> analyst: ResponseActionHeld
+analyst -> analyst: store HeldResponseAction
+web -> analyst: GET response-actions
+web -> analyst: POST approve
+analyst -> responses: ApprovalDecided
+responses -> response: ApprovalDecided
+response -> response: "Approve, audit,\nExecuteResponseAction"
+response -> responses: ResponseActionApproved
+response -> executor: ExecuteAsync
+executor -> response: carried out
+response -> responses: ResponseActionExecuted

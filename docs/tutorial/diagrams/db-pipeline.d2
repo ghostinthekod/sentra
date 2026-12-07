@@ -1,0 +1,51 @@
+direction: down
+alerts: ingestion.alerts {
+  shape: sql_table
+  id: uuid {constraint: primary_key}
+  tenant_id: "varchar(100)" {constraint: unique}
+  source_alert_id: "varchar(200)" {constraint: unique}
+  entity_kind: "varchar(20)"
+  entity_id: "varchar(200)"
+  title: "varchar(500)"
+  severity: "varchar(20)"
+  occurred_at: timestamptz
+  received_at: timestamptz
+}
+incidents: incidents.incidents {
+  shape: sql_table
+  id: uuid {constraint: primary_key}
+  tenant_id: "varchar(100)"
+  entity_kind: "varchar(20)"
+  entity_id: "varchar(200)"
+  status: "varchar(20)"
+  opened_at: timestamptz
+  window_ends_at: timestamptz
+  verdict_kind: "varchar(20), null"
+  verdict_confidence: "double, null"
+  verdict_reasons: "text[], null"
+  triaged_alert_count: "int, null"
+  escalated_at: "timestamptz, null"
+  response_requested_at: "timestamptz, null"
+  trail: jsonb
+  version: int
+}
+incident_alerts: incidents.incident_alerts {
+  shape: sql_table
+  incident_id: uuid {constraint: [primary_key; foreign_key]}
+  alert_id: uuid {constraint: primary_key}
+  title: "varchar(500)"
+  severity: "varchar(20)"
+  occurred_at: timestamptz
+  received_at: timestamptz
+}
+sign_ins: incidents.sign_ins {
+  shape: sql_table
+  id: uuid {constraint: primary_key}
+  tenant_id: "varchar(100)"
+  user_id: "varchar(200)"
+  at: timestamptz
+  country: "varchar(100)"
+  city: "varchar(100)"
+}
+incident_alerts.incident_id -> incidents.id
+alerts.id -> incident_alerts.alert_id: "same id, copied by AlertReceived\n(no foreign key across schemas)" {style.stroke-dash: 4}

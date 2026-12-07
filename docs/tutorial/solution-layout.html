@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The solution layout · Sentra developer tutorial</title>
+<style>
+  /* Layout: a sticky rail (contents + document facts) beside one reading column; diagrams take the full column width. */
+  :root {
+    --paper: #f5f6f8; --surface: #ffffff; --ink: #131722; --muted: #5a6474;
+    --rule: #e1e5eb; --rule-strong: #c5ccd6; --tint: #eaeef5; --dot: #d3d9e2;
+    --accent: #2f5bea; --accent-soft: #e4ebff;
+    --ok: #1f8a4c; --warn: #b7791f; --off: #6b7280;
+    --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+      --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+      --accent: #8aa6ff; --accent-soft: #1c2742;
+      --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+    --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+    --accent: #8aa6ff; --accent-soft: #1c2742;
+    --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 var(--font-body); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  .page { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 64px; max-width: 1260px; margin: 0 auto; padding: 0 32px; }
+
+  /* Rail */
+  .rail { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 44px 0 32px; display: flex; flex-direction: column; gap: 32px; }
+  .brand { font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+  .brand b { color: var(--accent); font-weight: 600; }
+  .up { font-size: 14px; text-decoration: none; }
+  .up:hover { text-decoration: underline; }
+  .toc { display: flex; flex-direction: column; }
+  .toc a { padding: 7px 0 7px 16px; border-left: 2px solid var(--rule); color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .toc a:hover { color: var(--ink); }
+  .toc a.active { color: var(--ink); border-left-color: var(--accent); font-weight: 600; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; font-size: 13.5px; align-items: baseline; }
+  .facts dt { font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .facts dd { margin: 0; }
+  .status { display: inline-block; padding: 2px 10px; border-radius: 999px; font: 600 11.5px var(--font-mono); letter-spacing: 0.04em;
+            color: var(--warn); border: 1px solid currentColor; }
+  .status[data-status="accepted"] { color: var(--ok); }
+  .status[data-status="superseded"] { color: var(--off); }
+
+  /* Reading column */
+  main { min-width: 0; padding: 60px 0 140px; counter-reset: section; }
+  .eyebrow { margin: 0; font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+  h1 { margin: 12px 0 22px; font: 650 clamp(2.1rem, 4.2vw, 3rem)/1.08 var(--font-display); letter-spacing: -0.025em; text-wrap: balance; }
+  .lead { margin: 0; max-width: 60ch; font-size: 1.22rem; line-height: 1.55; color: var(--ink); }
+  h2 { counter-increment: section; display: flex; align-items: baseline; gap: 16px; margin: 80px 0 18px; padding-top: 28px; border-top: 1px solid var(--rule);
+       font: 650 1.5rem/1.25 var(--font-display); letter-spacing: -0.012em; text-wrap: balance; scroll-margin-top: 12px; }
+  h2::before { content: counter(section, decimal-leading-zero); font: 500 13px var(--font-mono); letter-spacing: 0.06em; color: var(--accent); }
+  h3 { margin: 30px 0 8px; font: 600 1.02rem/1.4 var(--font-body); }
+  p, ul, ol { max-width: 68ch; }
+  p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 5px 0; }
+  li::marker { color: var(--accent); }
+  code { font: 0.87em var(--font-mono); background: var(--tint); padding: 2px 6px; border-radius: 5px; }
+  .note { max-width: 68ch; margin: 18px 0; padding: 14px 18px; border-radius: 12px; background: var(--accent-soft); font-size: 15px; }
+
+  .table { margin: 18px 0; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+  th { padding: 11px 16px; text-align: left; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+       background: var(--tint); border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 13px 16px; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { font-weight: 600; }
+
+  /* Cards linking to component pages */
+  .parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 18px 0; }
+  .parts a { display: block; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+  .parts a:hover { border-color: var(--accent); }
+  .parts b { display: block; margin-bottom: 4px; }
+  .parts span { font-size: 14px; color: var(--muted); line-height: 1.45; display: block; }
+
+  /* Diagram viewer */
+  figure.diagram { margin: 26px 0 10px; }
+  .diagram-view { position: relative; height: var(--frame-height, clamp(380px, 62vh, 640px)); border: 1px solid var(--rule); border-radius: 14px;
+                  background-color: var(--surface); background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 22px 22px;
+                  overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+  .diagram-view.dragging { cursor: grabbing; }
+  .diagram-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .diagram-stage svg { display: block; max-width: none !important; }
+  .diagram-stage a { cursor: pointer; }
+  .diagram-tools { position: absolute; right: 14px; bottom: 14px; z-index: 2; display: flex; gap: 2px; padding: 4px;
+                   background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 11px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); }
+  .diagram-tools button { min-width: 34px; height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink);
+                          font: 500 13px var(--font-body); cursor: pointer; }
+  .diagram-tools button:hover { background: var(--tint); }
+  .diagram-hint { position: absolute; left: 16px; bottom: 18px; font: 11px var(--font-mono); color: var(--muted); pointer-events: none; }
+  figure.picture { margin: 22px 0; padding: 18px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); }
+  figure.picture svg { display: block; width: 100%; height: auto; max-width: 940px; margin: 0 auto; font-family: var(--font-sans, system-ui, sans-serif); }
+  figure.picture figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram.is-full::before { content: ""; position: fixed; inset: 0; z-index: 40; background: rgb(8 10 14 / 0.55); }
+  figure.diagram.is-full .diagram-view { position: fixed; inset: 20px; height: auto; z-index: 41; box-shadow: 0 30px 80px rgb(0 0 0 / 0.4); }
+  .diagram-error { padding: 18px 20px; border: 1px dashed var(--rule-strong); border-radius: 12px; color: var(--warn); font: 13px/1.5 var(--font-mono); white-space: pre-wrap; }
+
+
+  /* Tutorial additions: chapter list, code blocks, file trees, pager. */
+  .rail { gap: 26px; }
+  .chapters { display: flex; flex-direction: column; gap: 2px; }
+  .chapters a { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .chapters a i { font: 500 11px var(--font-mono); font-style: normal; color: var(--muted); min-width: 16px; }
+  .chapters a:hover { color: var(--ink); background: var(--tint); }
+  .chapters a.current { color: var(--ink); background: var(--accent-soft); font-weight: 600; }
+  .chapters a.current i { color: var(--accent); }
+  .rail-label { margin: 0 0 8px; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .toc a { padding: 5px 0 5px 14px; font-size: 13.5px; }
+  pre { max-width: 100%; margin: 16px 0; padding: 16px 18px; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); font: 13.5px/1.6 var(--font-mono); }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  pre .dim { color: var(--muted); }
+  pre.lang { position: relative; padding-top: 30px; }
+  .lang-label { position: absolute; top: 8px; right: 12px; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 16px 0; }
+  .compare > pre { margin: 0; }
+  @media (max-width: 1600px) { .compare { grid-template-columns: minmax(0, 1fr); } }
+  td code, th code { white-space: nowrap; }
+  td.wrap code { white-space: normal; }
+  .steps { counter-reset: step; list-style: none; padding-left: 0; max-width: 72ch; }
+  .steps > li { counter-increment: step; position: relative; margin: 0 0 16px; padding-left: 44px; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 600 13px/28px var(--font-mono); text-align: center; }
+  .where { font: 12.5px var(--font-mono); color: var(--muted); display: block; margin-top: 3px; }
+  .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 90px; padding-top: 28px; border-top: 1px solid var(--rule); }
+  .pager a { display: block; padding: 14px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 600; }
+  .pager a:hover { border-color: var(--accent); }
+  .pager a.next { text-align: right; }
+  .pager small { display: block; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  @media (max-width: 920px) { .onpage { display: none; } }
+
+  @media (max-width: 920px) {
+    .page { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 20px; }
+    .rail { position: static; height: auto; overflow: visible; padding: 28px 0 0; gap: 20px; }
+    .toc { display: none; }
+    main { padding-top: 36px; }
+    .diagram-hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<aside class="rail">
+  <a class="brand" href="index.html"><b>Sentra</b> / developer tutorial</a>
+  <nav class="chapters" aria-label="Chapters">
+    <a href="index.html"><i>1</i>Start here</a>
+    <a href="solution-layout.html" class="current" aria-current="page"><i>2</i>The solution layout</a>
+    <a href="follow-an-alert.html"><i>3</i>Follow an alert</a>
+    <a href="process.html"><i>4</i>The system as a process</a>
+    <a href="simulator.html"><i>5</i>The simulator and outside systems</a>
+    <a href="ingestion.html"><i>6</i>Ingestion module</a>
+    <a href="incidents.html"><i>7</i>Incidents module</a>
+    <a href="response.html"><i>8</i>Response module</a>
+    <a href="analyst.html"><i>9</i>Analyst module and the web app</a>
+    <a href="web-app.html"><i>10</i>The web app</a>
+    <a href="messaging.html"><i>11</i>How modules communicate</a>
+    <a href="database.html"><i>12</i>The database</a>
+    <a href="hosts.html"><i>13</i>Hosts, scaling and the modular monolith</a>
+    <a href="working-here.html"><i>14</i>Working in the code base</a>
+  </nav>
+  <div class="onpage">
+    <p class="rail-label">On this page</p>
+    <nav class="toc" aria-label="On this page"></nav>
+  </div>
+</aside>
+
+<main>
+<p class="eyebrow">Chapter 2 of 14</p>
+<h1>The solution layout</h1>
+<p class="lead">One solution, <code>Sentra.slnx</code>, holds everything. Projects are grouped by module, and a module with domain logic is split into four layers whose dependencies point one way. Architecture tests fail the build when a project reaches where it should not.</p>
+
+<h2>The repository at a glance</h2>
+<pre><code>Sentra.slnx                 <span class="dim">the solution</span>
+CLAUDE.md                   <span class="dim">glossary and rules</span>
+Directory.Build.props       <span class="dim">settings shared by every project</span>
+Directory.Packages.props    <span class="dim">every NuGet version, in one place</span>
+CodeMetricsConfig.txt       <span class="dim">the complexity limit the build enforces</span>
+global.json                 <span class="dim">the .NET SDK version and the test runner</span>
+docs/
+  adr/                      <span class="dim">decisions</span>
+  design/                   <span class="dim">design documents</span>
+  tutorial/                 <span class="dim">this tutorial</span>
+src/
+  Sentra.Contracts/         <span class="dim">messages between modules</span>
+  Sentra.ServiceDefaults/   <span class="dim">telemetry and OpenAPI setup shared by hosts</span>
+  Sentra.AppHost/           <span class="dim">Aspire: runs the whole system locally</span>
+  Sentra.Simulator/         <span class="dim">command-line tool that posts example alerts</span>
+  Sentra.Web/               <span class="dim">React + Vite web app</span>
+  Ingestion/Sentra.Ingestion/
+  Incidents/Sentra.Incidents.{Domain,Application,Infrastructure,Host,Evaluation}/
+  Response/Sentra.Response.{Domain,Application,Infrastructure,Host}/
+  Analyst/Sentra.Analyst.{Domain,Application,Infrastructure,Host}/
+  Projections/Sentra.Projections{,.Host}/
+tests/
+  Sentra.Tests.&lt;Module&gt;.Domain/   <span class="dim">plain unit tests on aggregates</span>
+  Sentra.Tests.&lt;Module&gt;/          <span class="dim">integration tests against real PostgreSQL and Kafka</span>
+  Sentra.Tests.Architecture/      <span class="dim">dependency rules, shape of contract messages</span>
+  Sentra.Tests.EndToEnd/          <span class="dim">two hosts together, telemetry</span>
+  Sentra.Tests.AppHost/           <span class="dim">the local environment starts</span>
+tools/                      <span class="dim">scripts that build and serve docs/design</span>
+spikes/                     <span class="dim">throwaway experiments, not part of the solution</span></code></pre>
+
+<h2>Modules and their projects</h2>
+<p>A <b>module</b> is one part of the business with its own data and its own vocabulary. There are five. A module is code; which process it runs in is decided by a host, see <a href="hosts.html">Hosts, scaling and the modular monolith</a>.</p>
+<div class="table"><table>
+  <thead><tr><th>Module</th><th>Projects</th><th>Owns</th><th>Runs as</th></tr></thead>
+  <tbody>
+    <tr><td>Ingestion</td><td>One: <code>Sentra.Ingestion</code></td><td>Alerts as they were received.</td><td>Ingestion API</td></tr>
+    <tr><td>Incidents</td><td>Domain, Application, Infrastructure, Host, plus Evaluation</td><td>Incidents, verdicts, the triage agent.</td><td>Pipeline Worker</td></tr>
+    <tr><td>Response</td><td>Domain, Application, Infrastructure, Host</td><td>Response actions, guardrail policies, the audit log.</td><td>Response Worker</td></tr>
+    <tr><td>Analyst</td><td>Domain, Application, Infrastructure, Host</td><td>Escalations, held actions as analysts see them, the incident list.</td><td>Analyst API</td></tr>
+    <tr><td>Projections</td><td>Two: <code>Sentra.Projections</code> and its <code>Host</code></td><td>A row per incident for per-tenant numbers (ADR 0022).</td><td>Projection Worker (write side), Analyst API (read side)</td></tr>
+  </tbody>
+</table></div>
+<p>Ingestion and Projections are <b>thin modules</b>. Ingestion has no domain logic to protect, so it keeps one project with folders (<code>Alerts/</code>, <code>Messaging/</code>, <code>Persistence/</code>). The rule is to add layers when logic arrives, not before.</p>
+
+<h2>The layers inside a module</h2>
+<figure class="diagram" data-d2="diagrams/projects.d2">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-d2-version="v0.9.0" preserveAspectRatio="xMinYMin meet" viewBox="0 0 1252 1317"><svg class="d2-1530306276 d2-svg" width="1252" height="1317" viewBox="-19 -19 1252 1317"><style type="text/css"><![CDATA[
+.d2-1530306276 .text {
+	font-family: "d2-1530306276-font-regular";
+}
+@font-face {
+	font-family: d2-1530306276-font-regular;
+	src: url("data:application/font-woff;base64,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");
+}
+.d2-1530306276 .text-bold {
+	font-family: "d2-1530306276-font-bold";
+}
+@font-face {
+	font-family: d2-1530306276-font-bold;
+	src: url("data:application/font-woff;base64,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");
+}
+.d2-1530306276 .text-italic {
+	font-family: "d2-1530306276-font-italic";
+}
+@font-face {
+	font-family: d2-1530306276-font-italic;
+	src: url("data:application/font-woff;base64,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");
+}]]></style><style type="text/css"><![CDATA[.shape {
+  shape-rendering: geometricPrecision;
+  stroke-linejoin: round;
+}
+.connection {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.blend {
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+}
+
+		.d2-1530306276 .fill-N1{fill:#0A0F25;}
+		.d2-1530306276 .fill-N2{fill:#676C7E;}
+		.d2-1530306276 .fill-N7{fill:#FFFFFF;}
+		.d2-1530306276 .fill-B1{fill:#0D32B2;}
+		.d2-1530306276 .fill-B4{fill:#E3E9FD;}
+		.d2-1530306276 .fill-B5{fill:#EDF0FD;}
+		.d2-1530306276 .fill-B6{fill:#F7F8FE;}
+		.d2-1530306276 .stroke-B1{stroke:#0D32B2;}
+		.d2-1530306276 .stroke-B2{stroke:#0D32B2;}.appendix text.text{fill:#0A0F25}.md{--color-fg-default:#0A0F25;--color-fg-muted:#676C7E;--color-fg-subtle:#9499AB;--color-canvas-default:#FFFFFF;--color-canvas-subtle:#EEF1F8;--color-border-default:#0D32B2;--color-border-muted:#0D32B2;--color-neutral-muted:#EEF1F8;--color-accent-fg:#0D32B2;--color-accent-emphasis:#0D32B2;--color-attention-subtle:#676C7E;--color-danger-fg:red;}.light-code{display: block}.dark-code{display: none}@media screen and (prefers-color-scheme:dark){
+		.d2-1530306276 .fill-N1{fill:#CDD6F4;}
+		.d2-1530306276 .fill-N2{fill:#BAC2DE;}
+		.d2-1530306276 .fill-N7{fill:#1E1E2E;}
+		.d2-1530306276 .fill-B1{fill:#CBA6f7;}
+		.d2-1530306276 .fill-B4{fill:#585B70;}
+		.d2-1530306276 .fill-B5{fill:#45475A;}
+		.d2-1530306276 .fill-B6{fill:#313244;}
+		.d2-1530306276 .stroke-B1{stroke:#CBA6f7;}
+		.d2-1530306276 .stroke-B2{stroke:#CBA6f7;}.appendix text.text{fill:#CDD6F4}.md{--color-fg-default:#CDD6F4;--color-fg-muted:#BAC2DE;--color-fg-subtle:#A6ADC8;--color-canvas-default:#1E1E2E;--color-canvas-subtle:#313244;--color-border-default:#CBA6f7;--color-border-muted:#CBA6f7;--color-neutral-muted:#313244;--color-accent-fg:#CBA6f7;--color-accent-emphasis:#CBA6f7;--color-attention-subtle:#BAC2DE;--color-danger-fg:red;}.light-code{display: none}.dark-code{display: block}}]]></style><defs>
+	<filter id="shadow-filter" width="200%" height="200%" x="-50%" y="-50%">
+		<feGaussianBlur stdDeviation="1.7 " in="SourceGraphic"></feGaussianBlur>
+		<feFlood flood-color="#3d4574" flood-opacity="0.4" result="ShadowFeFlood" in="SourceGraphic"></feFlood>
+		<feComposite in="ShadowFeFlood" in2="SourceAlpha" operator="in" result="ShadowFeComposite"></feComposite>
+		<feOffset dx="3" dy="5" result="ShadowFeOffset" in="ShadowFeComposite"></feOffset>
+		<feBlend in="SourceGraphic" in2="ShadowFeOffset" mode="normal" result="ShadowFeBlend"></feBlend>
+	</filter>
+</defs><g class="YXBwaG9zdA== shared"><g class="shape" ><rect x="565" y="12" width="271" height="82" class=" stroke-B2 fill-B6" style="stroke-width:2;stroke-dasharray:8.000000,7.892511;" /></g><text x="700.5" y="50.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="700.5" dy="0">Sentra.AppHost</tspan><tspan x="700.5" dy="18.5">Aspire: starts everything locally</tspan></text></g><g class="bW9kdWxl"><g class="shape" ><rect x="12" y="270" width="725" height="668" class=" stroke-B1 fill-B4" style="stroke-width:2;" /></g><text x="374.5" y="303" class="text fill-N1" style="text-anchor:middle;font-size:28px">A module with domain logic (Incidents, Response, Analyst)</text></g><g class="dGhpbg=="><g class="shape" ><rect x="757" y="594" width="445" height="182" class=" stroke-B1 fill-B4" style="stroke-width:2;" /></g><text x="979.5" y="627" class="text fill-N1" style="text-anchor:middle;font-size:28px">A thin module</text></g><g class="Y29udHJhY3Rz shared"><g class="shape" ><rect x="91" y="1185" width="337" height="82" class=" stroke-B2 fill-B6" style="stroke-width:2;stroke-dasharray:8.000000,7.892511;" /></g><text x="259.5" y="1223.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="259.5" dy="0">Sentra.Contracts</tspan><tspan x="259.5" dy="18.5">messages between modules, topic names</tspan></text></g><g class="ZGVmYXVsdHM= shared"><g class="shape" ><rect x="736" y="1023" width="268" height="82" class=" stroke-B2 fill-B6" style="stroke-width:2;stroke-dasharray:8.000000,7.892511;" /></g><text x="870" y="1061.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="870" dy="0">Sentra.ServiceDefaults</tspan><tspan x="870" dy="18.5">telemetry, OpenAPI description</tspan></text></g><g class="bW9kdWxlLmhvc3Q= part"><g class="shape" filter="url(#shadow-filter)" ><rect x="211" y="320" width="351" height="82" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="386.5" y="358.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="386.5" dy="0">Host</tspan><tspan x="386.5" dy="18.5">composition root, endpoints, configuration</tspan></text></g><g class="bW9kdWxlLmluZnJh part"><g class="shape" filter="url(#shadow-filter)" ><rect x="114" y="482" width="255" height="82" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="241.5" y="520.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="241.5" dy="0">Infrastructure</tspan><tspan x="241.5" dy="18.5">EF Core, Kafka, LLM, executor</tspan></text></g><g class="bW9kdWxlLmFwcA== part"><g class="shape" filter="url(#shadow-filter)" ><rect x="205" y="644" width="228" height="82" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="319" y="682.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="319" dy="0">Application</tspan><tspan x="319" dy="18.5">handlers, use cases, ports</tspan></text></g><g class="bW9kdWxlLmRvbWFpbg== part"><g class="shape" filter="url(#shadow-filter)" ><rect x="255" y="806" width="338" height="82" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="424" y="844.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="424" dy="0">Domain</tspan><tspan x="424" dy="18.5">aggregates, value objects, domain events</tspan></text></g><g class="dGhpbi5pbmdlc3Rpb24= part"><g class="shape" filter="url(#shadow-filter)" ><rect x="807" y="644" width="345" height="82" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="979.5" y="682.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="979.5" dy="0">Sentra.Ingestion</tspan><tspan x="979.5" dy="18.5">one project: endpoint, handler, DbContext</tspan></text></g><g class="bW9kdWxlLihob3N0IC0mZ3Q7IGluZnJhKVswXQ=="><marker id="mk-d2-1530306276-3488378134" markerWidth="10" markerHeight="12" refX="7" refY="6" viewBox="0 0 10 12" orient="auto" markerUnits="userSpaceOnUse"> <polygon points="0,0 10,6 0,12" class="connection fill-B1" stroke-width="2" /> </marker><path d="M 242 404 L 242 478" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-1530306276-3488378134)" mask="url(#d2-1530306276)" /></g><g class="bW9kdWxlLihpbmZyYSAtJmd0OyBhcHApWzBd"><path d="M 319.5 566 L 319.5 640" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-1530306276-3488378134)" mask="url(#d2-1530306276)" /></g><g class="bW9kdWxlLihhcHAgLSZndDsgZG9tYWluKVswXQ=="><path d="M 357.5 728 L 357.5 802" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-1530306276-3488378134)" mask="url(#d2-1530306276)" /></g><g class="KGFwcGhvc3QgLSZndDsgbW9kdWxlLmhvc3QpWzBd"><path d="M 655.833008 96 L 655.833008 124 S 655.833008 134 645.833008 134 L 396.75 134 S 386.75 134 386.75 144 L 386.75 316" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-1530306276-3488378134)" mask="url(#d2-1530306276)" /><text x="448" y="140" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">runs</text></g><g class="KGFwcGhvc3QgLSZndDsgdGhpbi5pbmdlc3Rpb24pWzBd"><path d="M 746.166016 96 L 746.166016 124 S 746.166016 134 756.166016 134 L 969.5 134 S 979.5 134 979.5 144 L 979.5 640" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-1530306276-3488378134)" mask="url(#d2-1530306276)" /><text x="980" y="258" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">runs</text></g><g class="KG1vZHVsZS5hcHAgLSZndDsgY29udHJhY3RzKVswXQ=="><path d="M 281.5 728 L 281.5 756 S 281.5 766 271.5 766 L 224.5 766 S 214.5 766 214.5 776 L 214.5 974.0625 C 214.5 991.9375 232.375 974.0625 232.375 991.9375 L 232.375 1181" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-1530306276-3488378134)" mask="url(#d2-1530306276)" /><text x="215" y="936" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">reads and writes messages</text></g><g class="KG1vZHVsZS5pbmZyYSAtJmd0OyBjb250cmFjdHMpWzBd"><path d="M 150.5 566 L 150.5 973 S 150.5 983 140.5 983 L 88.375 983 S 78.375 983 78.375 993 L 78.375 1135 S 78.375 1145 88.375 1145 L 165.25 1145 S 175.25 1145 175.25 1155 L 175.25 1181" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-1530306276-3488378134)" mask="url(#d2-1530306276)" /><text x="151" y="965" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">routes messages</text></g><g class="KG1vZHVsZS5ob3N0IC0mZ3Q7IGRlZmF1bHRzKVswXQ=="><path d="M 445.25 404 L 445.25 432 S 445.25 442 455.25 442 L 623.5 442 S 633.5 442 633.5 452 L 633.5 973 S 633.5 983 643.5 983 L 815.5 983 S 825.5 983 825.5 993 L 825.5 1019" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-1530306276-3488378134)" mask="url(#d2-1530306276)" /></g><g class="KHRoaW4uaW5nZXN0aW9uIC0mZ3Q7IGNvbnRyYWN0cylbMF0="><path d="M 1044.166016 728 L 1044.166016 1135 S 1044.166016 1145 1034.166016 1145 L 353.75 1145 S 343.75 1145 343.75 1155 L 343.75 1181" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-1530306276-3488378134)" mask="url(#d2-1530306276)" /></g><g class="KHRoaW4uaW5nZXN0aW9uIC0mZ3Q7IGRlZmF1bHRzKVswXQ=="><path d="M 914.833008 728 L 914.833008 1019" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-1530306276-3488378134)" mask="url(#d2-1530306276)" /></g><mask id="d2-1530306276" maskUnits="userSpaceOnUse" x="-19" y="-19" width="1252" height="1317">
+<rect x="-19" y="-19" width="1252" height="1317" fill="white"></rect>
+<rect x="431" y="124" width="34" height="21" fill="black"></rect>
+<rect x="963" y="242" width="34" height="21" fill="black"></rect>
+<rect x="124" y="920" width="182" height="21" fill="black"></rect>
+<rect x="94" y="949" width="114" height="21" fill="black"></rect>
+</mask></svg></svg>
+<figcaption>Figure 1. Project references. An arrow means "references". Nothing points from one module to another.</figcaption>
+</figure>
+<div class="table"><table>
+  <thead><tr><th>Layer</th><th>What lives there</th><th>Example files (Response module)</th><th>May reference</th></tr></thead>
+  <tbody>
+    <tr><td>Domain</td><td>Aggregates, value objects, strongly typed ids, domain events. All business rules.</td><td class="wrap"><code>ResponseAction.cs</code>, <code>GuardrailPolicy.cs</code>, <code>ResponseActionEvents.cs</code>, <code>Ids.cs</code></td><td>Only the .NET base class library.</td></tr>
+    <tr><td>Application</td><td>Use cases: message handlers and classes an endpoint calls. The <b>ports</b> (interfaces) they need. Translation between domain types and contract messages.</td><td class="wrap"><code>RequestResponseActionHandler.cs</code>, <code>IResponseActionRepository.cs</code>, <code>IResponseUnitOfWork.cs</code>, <code>ContractTranslation.cs</code></td><td>Its Domain, <code>Sentra.Contracts</code>.</td></tr>
+    <tr><td>Infrastructure</td><td>Implementations of the ports: EF Core, Wolverine and Kafka setup, the LLM client, the executor. Migrations.</td><td class="wrap"><code>Persistence/ResponseDbContext.cs</code>, <code>Persistence/ResponseActionRepository.cs</code>, <code>Messaging/ResponseMessaging.cs</code>, <code>Execution/SimulatedExecutor.cs</code></td><td>Its Application and Domain, <code>Sentra.Contracts</code>.</td></tr>
+    <tr><td>Host</td><td>The composition root: <code>Program.cs</code>, dependency injection, configuration, HTTP endpoints.</td><td class="wrap"><code>Program.cs</code>, <code>ResponseWorker.cs</code></td><td>Its own module, <code>Sentra.Contracts</code>, <code>Sentra.ServiceDefaults</code>.</td></tr>
+  </tbody>
+</table></div>
+<p>Each layer keeps to one job. In the words of the project rules: a handler orchestrates, an aggregate decides, a repository persists, an endpoint translates HTTP. When you open a handler you should see a short script (load, ask the aggregate, commit) and no <code>if</code> about business rules. Those are in the aggregate.</p>
+<div class="note"><b>Ports and adapters in practice.</b> <code>IResponseActionRepository</code> is declared in Application because the handler needs it. <code>ResponseActionRepository</code> in Infrastructure implements it with EF Core and is <code>internal</code>. The Host wires the two together in <code>AddResponseInfrastructure</code>. The handler never sees EF Core.</div>
+
+<h2>The supporting projects</h2>
+<div class="table"><table>
+  <thead><tr><th>Project</th><th>What it is</th><th>Worth knowing</th></tr></thead>
+  <tbody>
+    <tr><td><code>Sentra.Contracts</code></td><td>The messages modules send each other, the topic names (<code>Topics.cs</code>), the partition key (<code>EntityPartitionKey.cs</code>) and a <code>TenantId</code> for messages.</td><td>The only code two modules share. Messages carry strings and primitives, never a module's domain types. See <a href="messaging.html">How modules communicate</a>.</td></tr>
+    <tr><td><code>Sentra.ServiceDefaults</code></td><td><code>AddSentraTelemetry()</code> (OpenTelemetry logs, traces, metrics) and <code>AddSentraApiDescription()</code> (OpenAPI).</td><td>Only composition roots use it. It knows nothing of Sentra's domain.</td></tr>
+    <tr><td><code>Sentra.AppHost</code></td><td>The Aspire app host: one file, <code>AppHost.cs</code>, that declares PostgreSQL, Kafka, the five hosts and the web app.</td><td>Local development only. The start of every "how do I run this" question.</td></tr>
+    <tr><td><code>Sentra.Simulator</code></td><td>A console app that posts scenarios of alerts to the Ingestion API.</td><td>Deliberately references nothing of Sentra: it is an outside alert source, like a real tenant would be. See <a href="simulator.html">The simulator and outside systems</a>.</td></tr>
+    <tr><td><code>Sentra.Incidents.Evaluation</code></td><td>A console app that scores triage (the rules or the agent) against a labelled set of cases, <code>triage-cases.json</code>.</td><td>A second composition root of the Incidents module. Scoring the agent costs money, so it shows an estimate and asks first.</td></tr>
+    <tr><td><code>Sentra.Web</code></td><td>The React app: incident list per tenant, live over SignalR, and a scenario panel.</td><td>TypeScript client types are generated from the two APIs' OpenAPI descriptions in <code>openapi/</code>. See <a href="analyst.html">Analyst module and the web app</a>.</td></tr>
+  </tbody>
+</table></div>
+
+<h2>The same name in several modules</h2>
+<p>You will find <code>TenantId</code>, <code>Entity</code>, <code>IncidentId</code>, <code>Verdict</code>, <code>ITenantScope</code>, <code>OutgoingMessage</code> and an <code>Incident</code> class in more than one module. That is on purpose (ADR 0009 and ADR 0014). Each module has its own copy, shaped by what that module needs, so a change in one module cannot break another. The Analyst module's <code>Incident</code> is a small row for a list. The Incidents module's <code>Incident</code> is a full aggregate with alerts and triage rules. They only look alike.</p>
+<p>The price is a translation step at the module's edge, kept in one file per module: <code>ContractTranslation.cs</code> in each Application project.</p>
+
+<h2>Rules the build enforces</h2>
+<p><code>tests/Sentra.Tests.Architecture/DependencyRuleTests.cs</code> reads the compiled assemblies and checks their references:</p>
+<ul>
+  <li>A Domain project references only the base class library. No EF Core, no Wolverine, no contracts.</li>
+  <li>An Application project references only its Domain and <code>Sentra.Contracts</code>.</li>
+  <li>Infrastructure and Host reference only their own module, the contracts, and (Host only) the service defaults.</li>
+  <li><code>Sentra.Contracts</code>, <code>Sentra.ServiceDefaults</code> and <code>Sentra.Simulator</code> reference no module.</li>
+</ul>
+<p><code>ContractMessageTests.cs</code> checks every message in <code>Sentra.Contracts</code>: a sealed record, with a <code>MessageIdentity</code> that starts with <code>sentra.</code>.</p>
+<p>The compiler adds more, through <code>Directory.Build.props</code>: nullable reference types on, warnings are errors, code style enforced in the build, and a cyclomatic complexity limit of 6 per method (rule CA1502, limit set in <code>CodeMetricsConfig.txt</code>). A method that needs more must be split. That is why handlers and aggregates here are made of many small methods.</p>
+
+<h2>Where does my code go?</h2>
+<div class="table"><table>
+  <thead><tr><th>You are adding</th><th>It goes in</th></tr></thead>
+  <tbody>
+    <tr><td>A business rule or a state change</td><td>A method on the aggregate, in <code>&lt;Module&gt;.Domain</code>.</td></tr>
+    <tr><td>A reaction to a message</td><td>A <code>...Handler</code> class in <code>&lt;Module&gt;.Application</code>.</td></tr>
+    <tr><td>Something an HTTP request triggers</td><td>A <code>...UseCase</code> class in Application, called by an endpoint in Host.</td></tr>
+    <tr><td>A query, a table, a column</td><td>The repository and <code>DbContext</code> in <code>&lt;Module&gt;.Infrastructure/Persistence</code>, plus one migration.</td></tr>
+    <tr><td>A message another module should receive</td><td>A record in <code>Sentra.Contracts</code>, a translation in <code>ContractTranslation.cs</code>, a route in <code>Messaging/&lt;Module&gt;Messaging.cs</code>.</td></tr>
+    <tr><td>A setting</td><td>An options class next to its user, bound and validated in the Host.</td></tr>
+    <tr><td>A new domain word</td><td>The glossary in <code>CLAUDE.md</code> first, then the class.</td></tr>
+  </tbody>
+</table></div>
+<nav class="pager" aria-label="Previous and next chapter"><a class="prev" href="index.html"><small>Previous</small>Start here</a><a class="next" href="follow-an-alert.html"><small>Next</small>Follow an alert</a></nav>
+</main>
+</div>
+
+<script type="module">
+  // Contents: one link per section heading, with the section in view highlighted.
+  const toc = document.querySelector('.toc');
+  const links = new Map();
+  for (const h of document.querySelectorAll('main h2')) {
+    h.id ||= h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.textContent = h.textContent;
+    toc.append(a);
+    links.set(h, a);
+  }
+  const spy = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      for (const a of links.values()) a.classList.remove('active');
+      links.get(e.target).classList.add('active');
+    }
+  }, { rootMargin: '0px 0px -75% 0px' });
+  for (const h of links.keys()) spy.observe(h);
+
+  for (const figure of document.querySelectorAll('figure.diagram')) {
+    const svg = figure.querySelector('svg');
+    if (svg) mountViewer(figure, svg);
+  }
+
+  // Wraps an SVG in a viewer: pan (drag, arrow keys), zoom (wheel, pinch, buttons, + and -), fit (0, double-click), expand (f, Esc).
+  // A click without dragging goes through to the diagram, so linked shapes open their page.
+  function mountViewer(figure, svg) {
+    const box = svg.viewBox && svg.viewBox.baseVal;
+    const w = box && box.width ? box.width : svg.getBoundingClientRect().width;
+    const h = box && box.height ? box.height : svg.getBoundingClientRect().height;
+    svg.removeAttribute('style');
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+
+    const view = document.createElement('div');
+    view.className = 'diagram-view';
+    view.tabIndex = 0;
+    view.setAttribute('role', 'group');
+    view.setAttribute('aria-label', 'Diagram. Drag to pan, scroll to zoom, plus and minus to zoom, zero to fit, F to expand.');
+    const stage = document.createElement('div');
+    stage.className = 'diagram-stage';
+    svg.replaceWith(view);
+    stage.append(svg);
+
+    const tools = document.createElement('div');
+    tools.className = 'diagram-tools';
+    const button = (label, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.title = title; b.setAttribute('aria-label', title);
+      b.addEventListener('click', fn);
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('dblclick', e => e.stopPropagation());
+      tools.append(b);
+      return b;
+    };
+    const hint = document.createElement('div');
+    hint.className = 'diagram-hint';
+    hint.textContent = svg.querySelector('a') ? 'click a part to open it · drag to pan · scroll to zoom' : 'drag to pan · scroll to zoom';
+    view.append(stage, tools, hint);
+    // The frame takes the diagram's shape, so a tall diagram is not shrunk into a short box.
+    const ideal = h * Math.min(1, (view.clientWidth - 48) / w) + 110;
+    view.style.setProperty('--frame-height', Math.round(Math.min(Math.max(ideal, 340), 1200)) + 'px');
+
+    const MIN = 0.1, MAX = 8;
+    let scale = 1, x = 0, y = 0;
+    const apply = () => { stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
+    const zoomAt = (cx, cy, factor) => {
+      const next = Math.min(MAX, Math.max(MIN, scale * factor));
+      x = cx - (cx - x) * (next / scale);
+      y = cy - (cy - y) * (next / scale);
+      scale = next;
+      apply();
+    };
+    const centre = () => [view.clientWidth / 2, view.clientHeight / 2];
+    const fit = () => {
+      scale = Math.min(view.clientWidth / w, view.clientHeight / h, 1.5) * 0.92;
+      x = (view.clientWidth - w * scale) / 2;
+      y = (view.clientHeight - h * scale) / 2;
+      apply();
+    };
+    const setFull = on => {
+      figure.classList.toggle('is-full', on);
+      full.textContent = on ? 'Close' : 'Expand';
+      document.documentElement.style.overflow = on ? 'hidden' : '';
+      if (on) view.focus();
+    };
+
+    button('−', 'Zoom out', () => zoomAt(...centre(), 0.8));
+    button('+', 'Zoom in', () => zoomAt(...centre(), 1.25));
+    button('Fit', 'Fit to view', fit);
+    const full = button('Expand', 'Expand to full window', () => setFull(!figure.classList.contains('is-full')));
+
+    view.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = view.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
+
+    const pointers = new Map();
+    let pinch = 0, start = [0, 0], moved = false;
+    view.addEventListener('pointerdown', e => {
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      start = [e.clientX, e.clientY];
+      moved = false;
+    });
+    view.addEventListener('pointermove', e => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      if (!moved && pointers.size === 1 && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) return;
+      if (!moved) { moved = true; view.setPointerCapture(e.pointerId); view.classList.add('dragging'); }
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pointers.size === 1) {
+        x += e.clientX - prev[0]; y += e.clientY - prev[1]; apply();
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const r = view.getBoundingClientRect();
+        if (pinch) zoomAt((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top, dist / pinch);
+        pinch = dist;
+      }
+    });
+    const release = e => {
+      pointers.delete(e.pointerId);
+      pinch = 0;
+      if (!pointers.size) view.classList.remove('dragging');
+    };
+    view.addEventListener('pointerup', release);
+    view.addEventListener('pointercancel', release);
+    view.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
+    view.addEventListener('dblclick', e => { if (!e.target.closest('a')) fit(); });
+
+    view.addEventListener('keydown', e => {
+      const step = 60;
+      const keys = {
+        '+': () => zoomAt(...centre(), 1.25), '=': () => zoomAt(...centre(), 1.25),
+        '-': () => zoomAt(...centre(), 0.8), '0': fit,
+        f: () => setFull(!figure.classList.contains('is-full')),
+        Escape: () => setFull(false),
+        ArrowLeft: () => { x += step; apply(); }, ArrowRight: () => { x -= step; apply(); },
+        ArrowUp: () => { y += step; apply(); }, ArrowDown: () => { y -= step; apply(); },
+      };
+      if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+    });
+
+    new ResizeObserver(fit).observe(view);
+    fit();
+  }
+</script>
+</body>
+</html>

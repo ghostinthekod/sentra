@@ -1,0 +1,100 @@
+<!--
+title: Incidents module
+order: 5
+summary: Grouping alerts into incidents, the settle delay, and triage by an LLM agent with rules as the fallback.
+-->
+<p class="lead">The Incidents module runs as the Pipeline Worker, a host whose only HTTP endpoints serve an operator its dead letters (ADR 0026). It turns a stream of alerts into incidents, waits until an incident has gone quiet, gets a verdict on it, and announces what the verdict asks for. It is the first module with real domain logic, so it has the four layers.</p>
+
+<h2>The projects</h2>
+<div class="table"><table>
+  <thead><tr><th>Project</th><th>Key files</th></tr></thead>
+  <tbody>
+    <tr><td><code>Sentra.Incidents.Domain</code></td><td class="wrap"><code>Incident.cs</code> (the aggregate), <code>Verdict.cs</code>, <code>IncidentAlert.cs</code>, <code>Lookup.cs</code>, <code>TriageRules.cs</code>, the domain events (<code>IncidentOpened.cs</code>, <code>IncidentTriaged.cs</code>, ...), the ids</td></tr>
+    <tr><td><code>Sentra.Incidents.Application</code></td><td class="wrap"><code>AlertReceivedHandler.cs</code>, <code>TriageIncidentHandler.cs</code>, <code>TriageIncident.cs</code>, <code>TriageScheduling.cs</code>, <code>ITriageEngine.cs</code>, <code>FallbackTriageEngine.cs</code>, <code>RuleBasedTriageEngine.cs</code>, <code>ContractTranslation.cs</code>, the ports (<code>IIncidentRepository</code>, <code>IIncidentsUnitOfWork</code>, <code>ISignInHistory</code>, <code>IIncidentHistory</code>), the options classes</td></tr>
+    <tr><td><code>Sentra.Incidents.Infrastructure</code></td><td class="wrap"><code>Persistence/</code> (DbContext, repository, unit of work, migrations), <code>Messaging/IncidentsMessaging.cs</code>, <code>Triage/</code> (the agent, its prompt, its two lookups, the model options)</td></tr>
+    <tr><td><code>Sentra.Incidents.Host</code></td><td class="wrap"><code>Program.cs</code>, <code>PipelineWorker.cs</code> (composition root), <code>TriageSetup.cs</code> (chooses the engine), <code>appsettings.json</code></td></tr>
+    <tr><td><code>Sentra.Incidents.Evaluation</code></td><td class="wrap">A console app that scores triage against <code>triage-cases.json</code></td></tr>
+  </tbody>
+</table></div>
+
+<h2>The two handlers</h2>
+<figure class="diagram" data-d2="diagrams/incidents-flow.d2">
+  <figcaption>Figure 1. Grouping, then triage after the settle delay. Both handlers commit the incident and their messages in one transaction.</figcaption>
+</figure>
+
+<h2>The Incident aggregate</h2>
+<p><code>Incident</code> is the centre of the module. All of its setters are private; state changes only through four methods.</p>
+<div class="table"><table>
+  <thead><tr><th>Method</th><th>Rule it guards</th><th>Domain event raised</th></tr></thead>
+  <tbody>
+    <tr><td><code>Incident.Open(...)</code></td><td>The window is fixed when the incident opens: <code>WindowEndsAt = firstAlert.ReceivedAt + window</code>. A later change to the configured window leaves existing incidents alone.</td><td><code>IncidentOpened</code></td></tr>
+    <tr><td><code>TryAdd(alert)</code></td><td>Takes an alert it already holds (true, nothing changes). Refuses when the incident is resolved or the alert was received outside the window; the caller then opens a new incident.</td><td><code>AlertJoinedIncident</code></td></tr>
+    <tr><td><code>AwaitsTriageOf(count)</code></td><td>A triage should run only if the incident is open, still holds exactly that many alerts, and those alerts have no verdict yet.</td><td>none (a question)</td></tr>
+    <tr><td><code>TryRecordVerdict(...)</code></td><td>Records the verdict and the agent's trail, then acts on it (below). Refused when the triage is no longer awaited.</td><td><code>IncidentTriaged</code>, plus one of the three below</td></tr>
+  </tbody>
+</table></div>
+<figure class="diagram" data-d2="diagrams/verdict-outcomes.d2">
+  <figcaption>Figure 2. What a verdict does, in <code>Incident.ActOn</code>. Escalation and response request happen once per incident, however many verdicts follow.</figcaption>
+</figure>
+<p>An incident can be triaged more than once: if an alert joins an open incident after its verdict, a new <code>TriageIncident</code> is scheduled and the incident gets a fresh verdict. The "once" rules (<code>EscalatedAt</code>, <code>ResponseRequestedAt</code>) make sure an analyst is asked once and the entity is answered once.</p>
+<div class="note"><b>Domain events are collected, not dispatched.</b> The aggregate appends events to its <code>DomainEvents</code> list. The handler turns them into outgoing messages when it commits. There is no in-process event bus.</div>
+
+<h2>Why a settle delay</h2>
+<p>Alerts of one attack arrive in a burst. Judging after the first alert would judge a third of the story. So every alert that opens or joins an incident schedules <code>TriageIncident(tenant, incident, alertCount)</code> to be delivered to this same module after <code>Incidents:Triage:SettleDelay</code> (10 seconds). When it arrives, <code>AwaitsTriageOf(alertCount)</code> answers whether the incident has been quiet since: if the count moved on, a newer command is coming and this one does nothing.</p>
+<p><code>TriageIncident</code> is not in <code>Sentra.Contracts</code>. It never leaves the module: it travels through a durable local queue stored in PostgreSQL, so it survives a restart of the worker.</p>
+
+<h2>Racing with yourself</h2>
+<p>An alert and a due triage can touch the same incident at the same moment, possibly on two replicas. The <code>Incident</code> has a <code>Version</code> that every change increments, mapped as a concurrency token. The database refuses to save a change made on top of an older version, EF Core throws <code>DbUpdateConcurrencyException</code>, and the messaging setup says to handle the message again up to three times. The loser of the race runs again and sees the winner's change.</p>
+
+<h2>Triage</h2>
+<figure class="diagram" data-d2="diagrams/triage-engine.d2">
+  <figcaption>Figure 3. Who judges. <code>TriageSetup</code> in the Host picks the engine from <code>Incidents:Triage:Engine</code>.</figcaption>
+</figure>
+<p>The handler knows only the port <code>ITriageEngine</code>: give it an incident, get back a <code>TriageOutcome</code> (a verdict and a trail). Three classes implement it.</p>
+<div class="table"><table>
+  <thead><tr><th>Engine</th><th>Layer</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>RuleBasedTriageEngine</code></td><td>Application</td><td>Calls <code>TriageRules.Judge</code>: the most severe alert decides. Low is benign (0.8), medium is suspicious (0.6), high or critical is malicious (0.9). No trail.</td></tr>
+    <tr><td><code>AgentTriageEngine</code></td><td>Infrastructure</td><td>Describes the incident to an LLM, offers it two read-only lookups, and asks for a structured answer that becomes a <code>Verdict</code>.</td></tr>
+    <tr><td><code>FallbackTriageEngine</code></td><td>Application</td><td>Wraps the two. Runs the agent under a time limit (<code>AgentTimeout</code>, 90 seconds). Any failure hands the incident to the rules, so an incident always gets a verdict. An agent verdict with confidence below <code>ConfidenceThreshold</code> (0.7) is downgraded to suspicious: a human looks.</td></tr>
+  </tbody>
+</table></div>
+<h3>Inside the agent</h3>
+<ul>
+  <li><b>The model</b> is an <code>IChatClient</code> from Microsoft.Extensions.AI. <code>TriageAgentRegistration</code> builds it for Claude or for a local Ollama, chosen by <code>Incidents:Triage:Model:Provider</code>.</li>
+  <li><b>The prompt</b> is in <code>Triage/TriagePrompt.cs</code>: fixed instructions and a description of the incident.</li>
+  <li><b>The tools</b> are <code>SignInLookup</code> (where and when did this user sign in before the incident began?) and <code>PastIncidentLookup</code> (what happened to this entity earlier, and how was it judged?). Both read only what came <em>before</em> the incident's first alert, and only inside the incident's tenant.</li>
+  <li><b>The budget.</b> <code>LookupBudget</code> counts lookups and records each one as a <code>Lookup</code>. That list is the <b>trail</b>, stored with the verdict so a human can see what the agent looked at. Beyond <code>MaxLookups</code> (5) a lookup is refused, and a refused agent never resolves the incident: its verdict is replaced by "suspicious, an analyst decides".</li>
+  <li><b>No memory.</b> Each incident is judged in a fresh run. Nothing of one tenant can reach the next request.</li>
+</ul>
+<div class="note">The sign-in history is simulated: <code>incidents.sign_ins</code> is a table that tests fill. Real sign-in logs would come from the tenant's identity provider (ADR 0004).</div>
+
+<h2>Messages in and out</h2>
+<div class="table"><table>
+  <thead><tr><th>Direction</th><th>Message</th><th>Where</th><th>When</th></tr></thead>
+  <tbody>
+    <tr><td>In</td><td><code>AlertReceived</code></td><td><code>sentra.alerts</code></td><td>Every accepted alert.</td></tr>
+    <tr><td>To itself</td><td><code>TriageIncident</code></td><td>Durable local queue, delayed</td><td>Every alert that opens or joins an incident.</td></tr>
+    <tr><td>Out</td><td><code>IncidentOpened</code></td><td><code>sentra.incidents</code></td><td>First alert of an incident.</td></tr>
+    <tr><td>Out</td><td><code>IncidentTriaged</code></td><td><code>sentra.incidents</code></td><td>Every verdict.</td></tr>
+    <tr><td>Out</td><td><code>IncidentAutoResolved</code></td><td><code>sentra.incidents</code></td><td>Benign verdict.</td></tr>
+    <tr><td>Out</td><td><code>IncidentEscalated</code></td><td><code>sentra.incidents</code></td><td>First suspicious verdict.</td></tr>
+    <tr><td>Out</td><td><code>RequestResponseAction</code></td><td><code>sentra.responses</code></td><td>First malicious verdict.</td></tr>
+  </tbody>
+</table></div>
+<p><code>AlertJoinedIncident</code> is a domain event with no message: no other module needs to know of every alert that joins. <code>ContractTranslation.ToMessagesForOtherModules</code> is where that is decided, and it throws for a domain event it has no translation for, so a new event cannot be forgotten silently.</p>
+
+<h2>Settings</h2>
+<div class="table"><table>
+  <thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>Incidents:Grouping:Window</code></td><td>30 minutes</td><td>How long after its first alert an incident still takes alerts about the same entity.</td></tr>
+    <tr><td><code>Incidents:Triage:SettleDelay</code></td><td>10 seconds</td><td>How long an incident must be quiet before triage.</td></tr>
+    <tr><td><code>Incidents:Triage:Engine</code></td><td><code>Agent</code> in appsettings</td><td><code>Rules</code> or <code>Agent</code> (agent with rules as fallback).</td></tr>
+    <tr><td><code>Incidents:Triage:AgentTimeout</code></td><td>90 seconds</td><td>How long the agent may take before the rules decide.</td></tr>
+    <tr><td><code>Incidents:Triage:ConfidenceThreshold</code></td><td>0.7</td><td>Below this an agent verdict counts as suspicious.</td></tr>
+    <tr><td><code>Incidents:Triage:MaxLookups</code></td><td>5</td><td>Lookups the agent may make per incident.</td></tr>
+    <tr><td><code>Incidents:Triage:Model:Provider</code></td><td><code>Claude</code></td><td><code>Claude</code> or <code>Ollama</code>.</td></tr>
+  </tbody>
+</table></div>
+<p>All are bound to options classes with <code>ValidateDataAnnotations().ValidateOnStart()</code>: a bad value stops the worker at startup instead of surprising you at the first alert.</p>

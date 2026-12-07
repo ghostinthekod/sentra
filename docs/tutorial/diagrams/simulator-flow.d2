@@ -1,0 +1,17 @@
+shape: sequence_diagram
+you: You
+run: SimulatorRun
+parse: SimulatorCommand
+sender: ScenarioSender
+api: Ingestion API
+
+you -> run: "--tenant --scenario --url"
+run -> parse: Parse(args)
+parse -> run: "command, or an error"
+run -> sender: SendAsync(tenant, scenario)
+loop: for each alert, in order {
+  sender -> api: POST alert
+  api -> sender: "accepted, alreadyReceived\nor a refusal"
+}
+sender -> run: one outcome per alert
+run -> you: "report, exit code 0 or 1"

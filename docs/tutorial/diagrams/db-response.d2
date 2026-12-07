@@ -1,0 +1,47 @@
+direction: right
+actions: response.response_actions {
+  shape: sql_table
+  id: uuid {constraint: primary_key}
+  tenant_id: "varchar(100)" {constraint: unique}
+  incident_id: uuid {constraint: unique}
+  kind: "varchar(20)"
+  status: "varchar(20)"
+  target_kind: "varchar(20)"
+  target_id: "varchar(200)"
+  decision_outcome: "varchar(20)"
+  decision_reason: text
+  requested_at: timestamptz
+  approval_deadline: "timestamptz, null"
+  execution_attempts: int
+  version: int
+}
+policies: response.guardrail_policies {
+  shape: sql_table
+  tenant_id: "varchar(100)" {constraint: primary_key}
+  isolate_device: "varchar(20)"
+  disable_user: "varchar(20)"
+  approval_time_limit: interval
+  protected_entities: jsonb
+}
+audit: response.audit_entries {
+  shape: sql_table
+  id: "bigint identity" {constraint: primary_key}
+  tenant_id: "varchar(100)"
+  action_id: uuid
+  step: "varchar(40)"
+  actor: "varchar(220)"
+  detail: text
+  at: timestamptz
+}
+executions: response.simulated_executions {
+  shape: sql_table
+  action_id: uuid {constraint: primary_key}
+  tenant_id: "varchar(100)"
+  kind: "varchar(20)"
+  target_kind: "varchar(20)"
+  target_id: "varchar(200)"
+  executed_at: timestamptz
+}
+audit.action_id -> actions.id: "by value" {style.stroke-dash: 4}
+executions.action_id -> actions.id: "by value" {style.stroke-dash: 4}
+policies.tenant_id -> actions.tenant_id: "read when an action is requested" {style.stroke-dash: 4}

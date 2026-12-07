@@ -1,0 +1,131 @@
+<!--
+title: The web app
+order: 7.5
+summary: What the browser app looks like, what you can do with it today, how each screen gets its data, and what is still API-only.
+-->
+<p class="lead"><code>src/Sentra.Web</code> is the face of Sentra: one page where you pick a tenant, send test alerts, watch that tenant's incidents change live, and open an incident to see its alerts, its verdict and how the triage agent reached it. This chapter shows each screen, says what you can do on it, and where its data comes from.</p>
+
+<div class="note"><b>About the screenshots.</b> They are the real app, rendered with its own components and styles, on sample data handed in through the same seam the app's tests use (<code>Services</code> in <code>src/services.ts</code>). Running the whole system with <code>dotnet run --project src/Sentra.AppHost</code> shows the same screens with live data.</div>
+
+<h2>The screens at a glance</h2>
+<figure class="picture">
+<svg viewBox="0 0 900 250" role="img" aria-label="The page has two views. The incident list, with the tenant picker and the test alerts panel, links to an incident's detail at #/incidents/{id}; the detail links back to the list. The list loads over HTTP and follows changes over SignalR; the test alerts panel posts to the Ingestion API; the detail loads over HTTP.">
+  <defs><marker id="wa-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="var(--ink)"/></marker></defs>
+  <style>
+    .wa-box { fill: var(--surface); stroke: var(--rule-strong); stroke-width: 1.4; }
+    .wa-screen { fill: var(--surface); stroke: var(--accent); stroke-width: 1.8; }
+    .wa-title { font-size: 14px; font-weight: 700; fill: var(--ink); }
+    .wa-text { font-size: 12px; fill: var(--muted); }
+    .wa-line { fill: none; stroke: var(--ink); stroke-width: 1.4; }
+    .wa-api { fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .wa-label { font-size: 11.5px; fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
+  </style>
+  <rect class="wa-screen" x="20" y="20" width="300" height="150" rx="14"/>
+  <text class="wa-title" x="40" y="48">Incident list  ·  #/</text>
+  <text class="wa-text" x="40" y="74">Tenant picker</text>
+  <text class="wa-text" x="40" y="94">Test alerts: pick a scenario, send it</text>
+  <text class="wa-text" x="40" y="114">Incidents: entity, state, verdict,</text>
+  <text class="wa-text" x="40" y="130">outcome, opened, changed; Live badge</text>
+  <text class="wa-text" x="40" y="154">click an entity to open it</text>
+
+  <rect class="wa-screen" x="580" y="20" width="300" height="150" rx="14"/>
+  <text class="wa-title" x="600" y="48">Incident detail  ·  #/incidents/{id}</text>
+  <text class="wa-text" x="600" y="74">Entity and state, outcome if closed</text>
+  <text class="wa-text" x="600" y="94">Alerts: when, severity, title</text>
+  <text class="wa-text" x="600" y="114">Verdict, confidence, who decided, reasons</text>
+  <text class="wa-text" x="600" y="134">The agent's trail: each lookup,</text>
+  <text class="wa-text" x="600" y="150">what it asked, what came back</text>
+
+  <path class="wa-line" d="M320 80 H578" marker-end="url(#wa-arrow)"/>
+  <text class="wa-label" x="450" y="72" text-anchor="middle">open an incident</text>
+  <path class="wa-line" d="M578 120 H322" marker-end="url(#wa-arrow)"/>
+  <text class="wa-label" x="450" y="138" text-anchor="middle">Back to the incidents</text>
+
+  <rect class="wa-box" x="20" y="200" width="140" height="40" rx="10"/>
+  <text class="wa-text" x="90" y="225" text-anchor="middle">Ingestion API</text>
+  <rect class="wa-box" x="200" y="200" width="160" height="40" rx="10"/>
+  <text class="wa-text" x="280" y="225" text-anchor="middle">Analyst API + hub</text>
+  <rect class="wa-box" x="650" y="200" width="160" height="40" rx="10"/>
+  <text class="wa-text" x="730" y="225" text-anchor="middle">Analyst API</text>
+  <path class="wa-api" d="M90 170 V198" marker-end="url(#wa-arrow)"/>
+  <text class="wa-label" x="98" y="188">POST alerts</text>
+  <path class="wa-api" d="M280 198 V172" marker-end="url(#wa-arrow)"/>
+  <text class="wa-label" x="288" y="188">GET list, SignalR changes</text>
+  <path class="wa-api" d="M730 198 V172" marker-end="url(#wa-arrow)"/>
+  <text class="wa-label" x="738" y="188">GET detail</text>
+</svg>
+  <figcaption>Figure 1. Two views on one page, switched by the part of the address after <code>#</code>. Dashed arrows are calls to the APIs, through the Vite dev server's proxy.</figcaption>
+</figure>
+
+<h2>The incident list</h2>
+<figure class="picture">
+  <img src="images/web-incident-list.jpg" alt="The Sentra page for tenant contoso: a Test alerts panel with a scenario picker and a Send scenario button, and an Incidents table marked Live, listing laptop-17 open with no verdict yet, alice open and malicious at 91 percent, bob escalated and suspicious at 72 percent, srv-backup-01 auto-resolved and benign at 88 percent, and carol closed as a false positive." width="800" height="552" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 2. The start page for tenant <code>contoso</code>. Each incident shows where it stands; the badge top right says the live feed is connected.</figcaption>
+</figure>
+<p>What you can do here:</p>
+<ul>
+  <li><b>Pick a tenant</b> (top right). The app offers <code>contoso</code> and <code>fabrikam</code> from <code>src/tenants.ts</code> until sign-in decides which tenant a user belongs to. Switching loads that tenant's list and its live feed; the other tenant's incidents are never shown.</li>
+  <li><b>Read the state of every incident.</b> One row per incident, newest first:
+    <div class="table"><table>
+      <thead><tr><th>State</th><th>Means</th><th>Verdict column</th></tr></thead>
+      <tbody>
+        <tr><td><code>open</code></td><td>Not triaged yet, or triaged malicious: a response action was requested and is the Response module's business.</td><td>Empty, or <code>malicious (91%)</code></td></tr>
+        <tr><td><code>auto-resolved</code></td><td>Triaged benign and closed by Sentra itself.</td><td><code>benign (88%)</code></td></tr>
+        <tr><td><code>escalated</code></td><td>Triaged suspicious (or below the confidence threshold); an escalation waits for an analyst.</td><td><code>suspicious (72%)</code></td></tr>
+        <tr><td><code>closed</code></td><td>An analyst closed the escalation. The Outcome column says <code>true-positive</code> or <code>false-positive</code>.</td><td>The verdict it was escalated with</td></tr>
+      </tbody>
+    </table></div>
+  </li>
+  <li><b>Watch it change without reloading.</b> A new alert, a verdict or a closed escalation updates its row within a moment. The badge reads <i>Connecting…</i>, <i>Live</i> or <i>Reconnecting…</i>; after a reconnect the whole list is loaded again, so nothing missed in between is lost.</li>
+  <li><b>Open an incident</b> by clicking its entity.</li>
+</ul>
+
+<h2>Sending test alerts</h2>
+<figure class="picture">
+  <img src="images/web-test-alerts.jpg" alt="The Test alerts panel after sending the phishing scenario: three lines, phishing-1-demo, phishing-2-demo and phishing-3-demo, each marked accepted." width="800" height="552" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 3. After <i>Send scenario</i>: each alert of the scenario with the Ingestion API's answer.</figcaption>
+</figure>
+<p>The <b>Test alerts</b> panel is the simulator in the browser. Choose a scenario (<code>phishing</code>, <code>impossible-travel</code>, <code>false-positive</code>, from <code>src/scenarios/scenarios.json</code>), read what it plays out, and press <b>Send scenario</b>. The panel posts each alert to the Ingestion API for the chosen tenant and lists the answer: <code>accepted</code>, <code>alreadyReceived</code>, or <code>refused (status)</code>. Each press is a new run with its own id suffix (here <code>-demo</code>), so the same scenario can be sent again and still count as new alerts.</p>
+<p>Then watch the list: an incident appears for the scenario's entity as the first alert is grouped, and after the settle delay (10 seconds by default) its verdict and state arrive. A phishing run typically ends <code>open</code> with a malicious verdict, impossible travel <code>escalated</code>, and the backup server's false positive <code>auto-resolved</code>, though with the agent deciding, the model has the last word.</p>
+
+<h2>An incident's detail</h2>
+<figure class="picture">
+  <img src="images/web-incident-detail.jpg" alt="The detail of user alice@contoso.example, state open: three alerts (phishing mail opened, medium; credentials entered on a phishing page, high; inbox rule forwards mail, high), the verdict malicious at 91 percent decided by the triage agent with three reasons, and the agent's trail of two lookups, GetRecentSignIns and GetPastIncidents, each with what was asked and what came back." width="800" height="800" style="width:100%;height:auto;border-radius:8px">
+  <figcaption>Figure 4. One incident opened from the list: its alerts, its verdict with reasons, and every lookup the agent made.</figcaption>
+</figure>
+<p>The detail answers the analyst's first question, <i>why did Sentra decide this?</i></p>
+<ul>
+  <li><b>Alerts</b>: every alert grouped into the incident, oldest first, with time, severity and title.</li>
+  <li><b>Verdict</b>: the verdict and confidence, who decided (<i>the triage agent</i>, or <i>the rules, in the place of the triage agent</i> when the agent failed, timed out or was not chosen) and the reasons given. <i>Not triaged yet</i> while the incident settles.</li>
+  <li><b>The agent's trail</b>: each tool the agent called (<code>GetRecentSignIns</code>, <code>GetPastIncidents</code>), what it asked, and what came back, in order. This is how you audit a model's judgement. (The sample data in Figure 4 shortens the inputs; the real tools are asked for a user or device, such as <code>{"userId":"alice@contoso.example"}</code>, and answer in JSON.) The lookups and how they are capped are in <a href="incidents.html">Incidents module</a>.</li>
+</ul>
+<p>The address is <code>#/incidents/{id}</code>, so a detail can be bookmarked or shared. An incident of another tenant, or one that does not exist, shows <i>This tenant has no such incident.</i>; if the Analyst API does not answer, the page says so and shows the incident again when it next changes.</p>
+
+<h2>What is not on a screen yet</h2>
+<p>The Analyst API can do more than the app shows. These work today through HTTP (try them from the Aspire dashboard's API address, or the OpenAPI description at <code>/openapi/v1.json</code>) but have no buttons yet:</p>
+<div class="table"><table>
+  <thead><tr><th>Work</th><th>Endpoint</th><th>Covered in</th></tr></thead>
+  <tbody>
+    <tr><td>List open escalations, claim one, close it as true or false positive</td><td><code>GET /tenants/{t}/escalations</code>, <code>POST .../escalations/{id}/claim</code>, <code>POST .../escalations/{id}/close</code></td><td><a href="analyst.html">Analyst module and the web app</a></td></tr>
+    <tr><td>List response actions held for approval, approve or reject one</td><td><code>GET /tenants/{t}/response-actions</code>, <code>POST .../response-actions/{id}/approve</code>, <code>.../reject</code></td><td><a href="analyst.html">Analyst module and the web app</a>, <a href="response.html">Response module</a></td></tr>
+    <tr><td>See dead letters and replay one</td><td><code>GET /dead-letters</code>, <code>POST /dead-letters/{id}/replay</code></td><td><a href="messaging.html">How modules communicate</a></td></tr>
+  </tbody>
+</table></div>
+<p>So today an escalated incident turns <code>closed</code> in the list when someone closes it through the API, and a held action waits in the API until it is decided or expires. The analyst signs in with Entra ID, but a decision still names a fixed analyst in the request body, and the tenant comes from the picker; the API refuses a tenant the analyst's roles do not name.</p>
+
+<h2>How the page gets its data</h2>
+<ol class="steps">
+  <li><b>On load and on tenant change</b>, <code>useIncidentList</code> opens the live feed: a SignalR connection to the Analyst API's hub at <code>/hubs/incidents</code>, which calls <code>WatchTenant(tenantId)</code> so this connection joins the tenant's group.</li>
+  <li><b>When the feed has joined</b>, the list is loaded with <code>GET /tenants/{t}/incidents</code>. Changes told while that request was on its way are applied on top of it (<code>live/liveList.ts</code>).</li>
+  <li><b>Each change</b> arrives as a message named after its fact (<code>IncidentOpened</code>, <code>IncidentTriaged</code>, ...) with the incident as the list shows it from now on, and replaces its row (<code>withChanged</code> in <code>incidentList.ts</code>).</li>
+  <li><b>Opening an incident</b> loads <code>GET /tenants/{t}/incidents/{id}</code>; a later change to that incident on the feed loads it again.</li>
+  <li><b>Sending a scenario</b> posts each alert with <code>POST /tenants/{t}/alerts</code> to the Ingestion API, one after the other.</li>
+</ol>
+<p>All calls go to the page's own origin under <code>/api/ingestion</code> and <code>/api/analyst</code>; the Vite dev server passes them on to the two APIs, whose addresses Aspire provides. The code layout of <code>src/Sentra.Web</code> is listed in <a href="analyst.html">Analyst module and the web app</a>.</p>
+
+<h2>Changing the app</h2>
+<ul>
+  <li><code>npm test</code> in <code>src/Sentra.Web</code> runs the Vitest suite. <code>App.test.tsx</code> renders the whole app on fake APIs and a feed the test drives by hand: the place to start for a new screen.</li>
+  <li>Types for both APIs are generated from <code>openapi/*.json</code> before dev, build and test. Change an endpoint, refresh the snapshot (see the note in the Analyst chapter), and the compiler shows every place in the app that must follow.</li>
+  <li>Words on screen are the glossary's words: <i>incident</i>, <i>verdict</i>, <i>escalated</i>, <i>outcome</i>.</li>
+</ul>

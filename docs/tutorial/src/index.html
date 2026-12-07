@@ -1,0 +1,186 @@
+<!--
+title: Start here
+order: 1
+summary: What Sentra does, the system on one page, and how to run it.
+-->
+<p class="lead">Sentra takes security alerts from customer organisations, groups them into incidents, lets an LLM agent judge each incident, and then closes it, hands it to a human analyst, or answers it with a response action that the tenant's guardrails approve, block or hold. This tutorial walks you through the code that does that, in the order a new developer needs it.</p>
+
+<h2>What Sentra does</h2>
+<p>Keep this one story in your head. Everything in the code base is a step of it.</p>
+<figure class="picture">
+<svg viewBox="0 0 920 470" role="img" aria-label="Alerts from a tenant's security tools are grouped into incidents and triaged by an LLM agent. A benign verdict closes the incident, a suspicious one goes to an analyst, a malicious one asks for a response action that the guardrail policy approves, blocks or holds for an analyst; an approved action is carried out by the executor on the tenant's users and devices, and every step is kept in the audit log.">
+  <defs>
+    <marker id="bp-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="var(--ink)"/></marker>
+  </defs>
+  <style>
+    .bp-box { fill: var(--surface); stroke: var(--rule-strong); stroke-width: 1.4; }
+    .bp-step { fill: var(--surface); stroke: var(--accent); stroke-width: 1.6; }
+    .bp-line { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+    .bp-dash { stroke-dasharray: 5 4; }
+    .bp-title { font-size: 14px; font-weight: 700; fill: var(--ink); }
+    .bp-text { font-size: 12px; fill: var(--muted); }
+    .bp-dark { font-size: 12px; fill: #1F2328; }
+    .bp-dark-title { font-size: 14px; font-weight: 700; fill: #1F2328; }
+    .bp-num { font-size: 12px; font-weight: 700; fill: var(--surface); }
+    .bp-label { font-size: 11.5px; fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
+  </style>
+
+  <!-- The tenant's security tools -->
+  <rect class="bp-box bp-dash" x="10" y="50" width="160" height="110" rx="12"/>
+  <path d="M90 66 l22 8 v16 c0 15 -10 24 -22 29 c-12 -5 -22 -14 -22 -29 v-16 z" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+  <path d="M81 92 l6 6 l12 -12" fill="none" stroke="var(--accent)" stroke-width="2"/>
+  <text class="bp-title" x="90" y="136" text-anchor="middle">Tenant</text>
+  <text class="bp-text" x="90" y="152" text-anchor="middle">security tools</text>
+  <path class="bp-line" d="M170 105 H222" marker-end="url(#bp-arrow)"/>
+  <text class="bp-label" x="196" y="96" text-anchor="middle">alerts</text>
+
+  <!-- Sentra -->
+  <rect x="200" y="10" width="520" height="450" rx="18" fill="var(--accent-soft)" fill-opacity="0.35" stroke="var(--accent)" stroke-width="1.2"/>
+  <text x="222" y="36" font-size="15" font-weight="800" fill="var(--accent)" letter-spacing="1.5">SENTRA</text>
+
+  <rect class="bp-step" x="224" y="60" width="150" height="90" rx="12"/>
+  <circle cx="246" cy="82" r="11" fill="var(--accent)"/><text class="bp-num" x="246" y="86" text-anchor="middle">1</text>
+  <text class="bp-title" x="264" y="87">Group</text>
+  <text class="bp-text" x="238" y="112">alerts about one user</text>
+  <text class="bp-text" x="238" y="128">or device, close in time,</text>
+  <text class="bp-text" x="238" y="144">become one incident</text>
+  <path class="bp-line" d="M374 105 H410" marker-end="url(#bp-arrow)"/>
+
+  <rect class="bp-step" x="412" y="60" width="150" height="90" rx="12"/>
+  <circle cx="434" cy="82" r="11" fill="var(--accent)"/><text class="bp-num" x="434" y="86" text-anchor="middle">2</text>
+  <text class="bp-title" x="452" y="87">Triage</text>
+  <text class="bp-text" x="426" y="112">an LLM agent looks at</text>
+  <text class="bp-text" x="426" y="128">sign-ins and past</text>
+  <text class="bp-text" x="426" y="144">incidents: a verdict</text>
+  <path class="bp-line" d="M562 105 H598" marker-end="url(#bp-arrow)"/>
+
+  <path d="M640 69 L676 105 L640 141 L604 105 Z" class="bp-box" stroke="var(--ink)"/>
+  <text class="bp-title" x="640" y="110" text-anchor="middle" font-size="12.5">Verdict</text>
+
+  <!-- Three endings -->
+  <path class="bp-line" d="M640 141 V172 M299 172 H640 M299 172 V196 M487 172 V196 M640 172 V196" />
+  <path class="bp-line" d="M299 190 V196 M487 190 V196 M640 190 V196" marker-end="url(#bp-arrow)"/>
+
+  <rect x="224" y="198" width="150" height="76" rx="12" fill="#E6F4EA" stroke="#2E7D32" stroke-width="1.6"/>
+  <text class="bp-dark-title" x="299" y="222" text-anchor="middle">Benign</text>
+  <text class="bp-dark" x="299" y="242" text-anchor="middle">incident closed;</text>
+  <text class="bp-dark" x="299" y="258" text-anchor="middle">nobody is bothered</text>
+
+  <rect x="412" y="198" width="150" height="76" rx="12" fill="#FDE8E8" stroke="#C62828" stroke-width="1.6"/>
+  <text class="bp-dark-title" x="487" y="222" text-anchor="middle">Malicious</text>
+  <text class="bp-dark" x="487" y="242" text-anchor="middle">a response action:</text>
+  <text class="bp-dark" x="487" y="258" text-anchor="middle">isolate / disable</text>
+
+  <rect x="570" y="198" width="140" height="76" rx="12" fill="#FFF4E0" stroke="#E08A00" stroke-width="1.6"/>
+  <text class="bp-dark-title" x="640" y="222" text-anchor="middle">Suspicious</text>
+  <text class="bp-dark" x="640" y="242" text-anchor="middle">escalated to</text>
+  <text class="bp-dark" x="640" y="258" text-anchor="middle">an analyst</text>
+
+  <!-- Guardrails and the audit log -->
+  <path class="bp-line" d="M487 274 V304" marker-end="url(#bp-arrow)"/>
+  <rect class="bp-step" x="412" y="306" width="150" height="90" rx="12"/>
+  <circle cx="434" cy="328" r="11" fill="var(--accent)"/><text class="bp-num" x="434" y="332" text-anchor="middle">3</text>
+  <text class="bp-title" x="452" y="333">Guardrails</text>
+  <text class="bp-text" x="426" y="358">the tenant's policy</text>
+  <text class="bp-text" x="426" y="374">approves, blocks, or</text>
+  <text class="bp-text" x="426" y="390">holds it for approval</text>
+
+  <path class="bp-line bp-dash" d="M412 351 H378" marker-end="url(#bp-arrow)"/>
+  <path d="M234 322 v56 c0 9 30 14 65 14 s65 -5 65 -14 v-56" class="bp-box"/>
+  <ellipse cx="299" cy="322" rx="65" ry="12" class="bp-box"/>
+  <text class="bp-title" x="299" y="350" text-anchor="middle">Audit log</text>
+  <text class="bp-text" x="299" y="368" text-anchor="middle">every step:</text><text class="bp-text" x="299" y="383" text-anchor="middle">what, who, when</text>
+
+  <!-- The analyst -->
+  <circle cx="815" cy="196" r="17" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+  <path d="M783 254 c0 -22 14 -34 32 -34 s32 12 32 34 z" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+  <text class="bp-title" x="815" y="276" text-anchor="middle">Analyst</text>
+  <path class="bp-line" d="M710 236 H778" marker-end="url(#bp-arrow)"/>
+  <text class="bp-label" x="744" y="228" text-anchor="middle">investigates</text>
+  <path class="bp-line" d="M562 330 H815 V286" marker-end="url(#bp-arrow)"/>
+  <text class="bp-label" x="690" y="322" text-anchor="middle">held: approve or reject?</text>
+
+  <!-- Execution in the tenant's environment -->
+  <path class="bp-line" d="M562 380 H758" marker-end="url(#bp-arrow)"/>
+  <text class="bp-label" x="650" y="372" text-anchor="middle">approved</text>
+  <rect class="bp-box" x="760" y="355" width="120" height="50" rx="12"/>
+  <text class="bp-title" x="820" y="385" text-anchor="middle">Executor</text>
+  <path class="bp-line" d="M820 405 V423" marker-end="url(#bp-arrow)"/>
+  <rect class="bp-box bp-dash" x="740" y="425" width="160" height="40" rx="12"/>
+  <text class="bp-text" x="820" y="450" text-anchor="middle">tenant's users and devices</text>
+</svg>
+  <figcaption>Figure 1. The big picture, in business words only: alerts come in from a tenant, Sentra groups and judges them, and the verdict decides who hears of it next.</figcaption>
+</figure>
+<ol class="steps">
+  <li>A <b>tenant</b> (one customer organisation) sends an <b>alert</b>: a single security signal about an <b>entity</b>, which is a user or a device.</li>
+  <li>Alerts about the same entity that arrive within a time window are grouped into one <b>incident</b>.</li>
+  <li>Once the incident has been quiet for a moment, it is <b>triaged</b>. The result is a <b>verdict</b>: benign, suspicious or malicious, with a confidence and reasons.</li>
+  <li>The verdict decides what happens next:
+    <ul>
+      <li><b>benign</b>: the incident is auto-resolved. Nobody is bothered.</li>
+      <li><b>suspicious</b>: the incident is <b>escalated</b> to a human <b>analyst</b>, who claims it and closes it with an <b>outcome</b> (true positive or false positive).</li>
+      <li><b>malicious</b>: a <b>response action</b> is requested (isolate the device, disable the user). The tenant's <b>guardrail policy</b> approves it, blocks it, or holds it for an analyst's <b>approval decision</b>. An approved action is carried out by the <b>executor</b>, and every step lands in the <b>audit log</b>.</li>
+    </ul>
+  </li>
+</ol>
+<div class="note">The bold words are the project's ubiquitous language. They mean exactly this in code, tests, messages and documents. The full glossary is at the top of <code>CLAUDE.md</code> in the repository root; read it once before you read code.</div>
+
+<h2>The system on one page</h2>
+<p>Sentra is a <b>modular monolith</b>: one solution and one database, but five separately running processes (hosts). The hosts never call each other. They talk only through messages on three Kafka topics. How hosts scale, and why this is not microservices, is in <a href="hosts.html">Hosts, scaling and the modular monolith</a>.</p>
+<figure class="diagram" data-d2="diagrams/system-map.d2">
+  <figcaption>Figure 2. The five hosts, the three topics and the database. Dashed lines lead to the database, where each host owns a schema. Click a part to open its chapter.</figcaption>
+</figure>
+<div class="table"><table>
+  <thead><tr><th>Host</th><th>Project</th><th>Kind</th><th>Its job</th></tr></thead>
+  <tbody>
+    <tr><td>Ingestion API</td><td><code>src/Ingestion/Sentra.Ingestion</code></td><td>HTTP API</td><td>Accepts alerts, stores them, announces <code>AlertReceived</code>.</td></tr>
+    <tr><td>Pipeline Worker</td><td><code>src/Incidents/Sentra.Incidents.Host</code></td><td>Background worker</td><td>Groups alerts into incidents, triages them, announces what the verdict asks for.</td></tr>
+    <tr><td>Response Worker</td><td><code>src/Response/Sentra.Response.Host</code></td><td>Background worker</td><td>Decides on response actions with the guardrail policy, runs approvals, timeouts and execution, writes the audit log.</td></tr>
+    <tr><td>Projection Worker</td><td><code>src/Projections/Sentra.Projections.Host</code></td><td>Background worker</td><td>Keeps a row per incident from the incident facts, from which per-tenant numbers are computed.</td></tr>
+    <tr><td>Analyst API</td><td><code>src/Analyst/Sentra.Analyst.Host</code></td><td>HTTP API + SignalR</td><td>Gives analysts their escalations, held actions and the live incident list; takes their claims, closes and approval decisions. Also serves the per-tenant numbers the Projection Worker builds.</td></tr>
+  </tbody>
+</table></div>
+<p>Around the hosts sit a few supporting projects: <code>Sentra.Contracts</code> (the messages), <code>Sentra.ServiceDefaults</code> (telemetry), <code>Sentra.AppHost</code> (starts everything locally), <code>Sentra.Simulator</code> (sends example alerts) and <code>Sentra.Web</code> (the React app). Chapter 2 covers each.</p>
+
+<h2>Run it on your machine</h2>
+<h3>What you need</h3>
+<ul>
+  <li>The .NET SDK named in <code>global.json</code> (10.0.4xx).</li>
+  <li>Docker, running. The local environment and the integration tests start PostgreSQL and Kafka in containers.</li>
+  <li>Node.js, for the web app.</li>
+</ul>
+<h3>Start everything</h3>
+<pre><code>dotnet run --project src/Sentra.AppHost</code></pre>
+<p><code>src/Sentra.AppHost/AppHost.cs</code> is an Aspire app host. It starts a PostgreSQL container with a database named <code>sentra</code>, a Kafka container, the five hosts, and the web app's Vite dev server, and it hands each host its connection strings. Each host creates and migrates its own database schema when it starts, so there is no separate database setup step. The Aspire dashboard that opens shows every process, its logs, its address and its traces.</p>
+<h3>The triage model needs a decision from you</h3>
+<p>The Pipeline Worker's <code>appsettings.json</code> selects the LLM agent with Claude as the provider. Settings are validated at startup, and the worker refuses to start with that provider and no API key. The key is a secret: it comes from user secrets or the environment, never from a file in the repository.</p>
+<pre><code><span class="dim"># With a Claude API key</span>
+dotnet user-secrets set "Incidents:Triage:Claude:ApiKey" "&lt;your key&gt;" --project src/Incidents/Sentra.Incidents.Host
+
+<span class="dim"># Without one: let the fixed rules judge, and point the unused agent at Ollama so validation passes</span>
+dotnet user-secrets set "Incidents:Triage:Engine" "Rules" --project src/Incidents/Sentra.Incidents.Host
+dotnet user-secrets set "Incidents:Triage:Model:Provider" "Ollama" --project src/Incidents/Sentra.Incidents.Host</code></pre>
+<h3>Send some alerts</h3>
+<p>The web app has a scenario panel that posts a prepared set of alerts for the tenant you picked (<code>contoso</code> or <code>fabrikam</code>). From a terminal, the simulator does the same:</p>
+<pre><code>dotnet run --project src/Sentra.Simulator -- --tenant contoso --scenario phishing --url &lt;address of the Ingestion API&gt;</code></pre>
+<p>The scenarios are <code>phishing</code>, <code>impossible-travel</code> and <code>false-positive</code>, defined in <code>src/Sentra.Simulator/ScenarioCatalogue.cs</code>. Take the Ingestion API's address from the Aspire dashboard. The chapter <a href="simulator.html">The simulator and outside systems</a> explains how the simulator works and what it stands in for. Then watch the incident appear in the web app's list, and follow it across the hosts in the dashboard's trace view.</p>
+
+<h2>The chapters</h2>
+<p>Read chapters 2 and 3 first: where things are, then one alert followed end to end. After that the module chapters can be read in any order. The last chapters collect what all modules share: messaging, the database and how to work here.</p>
+<div class="parts">
+{{chapters}}
+</div>
+
+<h2>The other documents</h2>
+<div class="table"><table>
+  <thead><tr><th>Where</th><th>What it holds</th><th>Read it when</th></tr></thead>
+  <tbody>
+    <tr><td><code>CLAUDE.md</code></td><td>The glossary and the rules of the code base: naming, idiomatic .NET, clean code, architecture, tests, working agreements.</td><td>Before your first change.</td></tr>
+    <tr><td><code>docs/adr/</code></td><td>Architecture decision records: one choice each, with the reasons and the options turned down.</td><td>When you wonder why something is the way it is.</td></tr>
+    <tr><td><code>docs/design/</code></td><td>Design documents per module and flow, with goals, alternatives and risks.</td><td>Before changing a module. View them with <code>node tools/serve-docs.mjs</code>.</td></tr>
+    <tr><td><code>docs/tutorial/</code></td><td>This tutorial: how the code is organised today.</td><td>Now.</td></tr>
+    <tr><td><a href="../user-guide/index.html"><code>docs/user-guide/</code></a></td><td>How to use Sentra as it is today, with screenshots: test alerts, the incident list, approvals, escalations, the dashboards.</td><td>Before this tutorial, to see what the code does from the outside.</td></tr>
+    <tr><td><a href="../java-guide/index.html"><code>docs/java-guide/</code></a></td><td>Sentra for Java developers: the .NET stack mapped onto Spring, JPA, Spring Kafka and JUnit, with code from this repository.</td><td>Before this tutorial, if C# is new to you.</td></tr>
+  </tbody>
+</table></div>
+<div class="note">The design documents describe the system as it is meant to be, so they mention parts that are not built yet. This tutorial describes only what is in <code>src/</code> today.</div>

@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The system as a process · Sentra developer tutorial</title>
+<style>
+  /* Layout: a sticky rail (contents + document facts) beside one reading column; diagrams take the full column width. */
+  :root {
+    --paper: #f5f6f8; --surface: #ffffff; --ink: #131722; --muted: #5a6474;
+    --rule: #e1e5eb; --rule-strong: #c5ccd6; --tint: #eaeef5; --dot: #d3d9e2;
+    --accent: #2f5bea; --accent-soft: #e4ebff;
+    --ok: #1f8a4c; --warn: #b7791f; --off: #6b7280;
+    --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+      --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+      --accent: #8aa6ff; --accent-soft: #1c2742;
+      --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+    --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+    --accent: #8aa6ff; --accent-soft: #1c2742;
+    --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 var(--font-body); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  .page { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 64px; max-width: 1260px; margin: 0 auto; padding: 0 32px; }
+
+  /* Rail */
+  .rail { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 44px 0 32px; display: flex; flex-direction: column; gap: 32px; }
+  .brand { font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+  .brand b { color: var(--accent); font-weight: 600; }
+  .up { font-size: 14px; text-decoration: none; }
+  .up:hover { text-decoration: underline; }
+  .toc { display: flex; flex-direction: column; }
+  .toc a { padding: 7px 0 7px 16px; border-left: 2px solid var(--rule); color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .toc a:hover { color: var(--ink); }
+  .toc a.active { color: var(--ink); border-left-color: var(--accent); font-weight: 600; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; font-size: 13.5px; align-items: baseline; }
+  .facts dt { font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .facts dd { margin: 0; }
+  .status { display: inline-block; padding: 2px 10px; border-radius: 999px; font: 600 11.5px var(--font-mono); letter-spacing: 0.04em;
+            color: var(--warn); border: 1px solid currentColor; }
+  .status[data-status="accepted"] { color: var(--ok); }
+  .status[data-status="superseded"] { color: var(--off); }
+
+  /* Reading column */
+  main { min-width: 0; padding: 60px 0 140px; counter-reset: section; }
+  .eyebrow { margin: 0; font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+  h1 { margin: 12px 0 22px; font: 650 clamp(2.1rem, 4.2vw, 3rem)/1.08 var(--font-display); letter-spacing: -0.025em; text-wrap: balance; }
+  .lead { margin: 0; max-width: 60ch; font-size: 1.22rem; line-height: 1.55; color: var(--ink); }
+  h2 { counter-increment: section; display: flex; align-items: baseline; gap: 16px; margin: 80px 0 18px; padding-top: 28px; border-top: 1px solid var(--rule);
+       font: 650 1.5rem/1.25 var(--font-display); letter-spacing: -0.012em; text-wrap: balance; scroll-margin-top: 12px; }
+  h2::before { content: counter(section, decimal-leading-zero); font: 500 13px var(--font-mono); letter-spacing: 0.06em; color: var(--accent); }
+  h3 { margin: 30px 0 8px; font: 600 1.02rem/1.4 var(--font-body); }
+  p, ul, ol { max-width: 68ch; }
+  p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 5px 0; }
+  li::marker { color: var(--accent); }
+  code { font: 0.87em var(--font-mono); background: var(--tint); padding: 2px 6px; border-radius: 5px; }
+  .note { max-width: 68ch; margin: 18px 0; padding: 14px 18px; border-radius: 12px; background: var(--accent-soft); font-size: 15px; }
+
+  .table { margin: 18px 0; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+  th { padding: 11px 16px; text-align: left; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+       background: var(--tint); border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 13px 16px; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { font-weight: 600; }
+
+  /* Cards linking to component pages */
+  .parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 18px 0; }
+  .parts a { display: block; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+  .parts a:hover { border-color: var(--accent); }
+  .parts b { display: block; margin-bottom: 4px; }
+  .parts span { font-size: 14px; color: var(--muted); line-height: 1.45; display: block; }
+
+  /* Diagram viewer */
+  figure.diagram { margin: 26px 0 10px; }
+  .diagram-view { position: relative; height: var(--frame-height, clamp(380px, 62vh, 640px)); border: 1px solid var(--rule); border-radius: 14px;
+                  background-color: var(--surface); background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 22px 22px;
+                  overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+  .diagram-view.dragging { cursor: grabbing; }
+  .diagram-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .diagram-stage svg { display: block; max-width: none !important; }
+  .diagram-stage a { cursor: pointer; }
+  .diagram-tools { position: absolute; right: 14px; bottom: 14px; z-index: 2; display: flex; gap: 2px; padding: 4px;
+                   background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 11px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); }
+  .diagram-tools button { min-width: 34px; height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink);
+                          font: 500 13px var(--font-body); cursor: pointer; }
+  .diagram-tools button:hover { background: var(--tint); }
+  .diagram-hint { position: absolute; left: 16px; bottom: 18px; font: 11px var(--font-mono); color: var(--muted); pointer-events: none; }
+  figure.picture { margin: 22px 0; padding: 18px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); }
+  figure.picture svg { display: block; width: 100%; height: auto; max-width: 940px; margin: 0 auto; font-family: var(--font-sans, system-ui, sans-serif); }
+  figure.picture figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram.is-full::before { content: ""; position: fixed; inset: 0; z-index: 40; background: rgb(8 10 14 / 0.55); }
+  figure.diagram.is-full .diagram-view { position: fixed; inset: 20px; height: auto; z-index: 41; box-shadow: 0 30px 80px rgb(0 0 0 / 0.4); }
+  .diagram-error { padding: 18px 20px; border: 1px dashed var(--rule-strong); border-radius: 12px; color: var(--warn); font: 13px/1.5 var(--font-mono); white-space: pre-wrap; }
+
+
+  /* Tutorial additions: chapter list, code blocks, file trees, pager. */
+  .rail { gap: 26px; }
+  .chapters { display: flex; flex-direction: column; gap: 2px; }
+  .chapters a { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .chapters a i { font: 500 11px var(--font-mono); font-style: normal; color: var(--muted); min-width: 16px; }
+  .chapters a:hover { color: var(--ink); background: var(--tint); }
+  .chapters a.current { color: var(--ink); background: var(--accent-soft); font-weight: 600; }
+  .chapters a.current i { color: var(--accent); }
+  .rail-label { margin: 0 0 8px; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .toc a { padding: 5px 0 5px 14px; font-size: 13.5px; }
+  pre { max-width: 100%; margin: 16px 0; padding: 16px 18px; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); font: 13.5px/1.6 var(--font-mono); }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  pre .dim { color: var(--muted); }
+  pre.lang { position: relative; padding-top: 30px; }
+  .lang-label { position: absolute; top: 8px; right: 12px; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 16px 0; }
+  .compare > pre { margin: 0; }
+  @media (max-width: 1600px) { .compare { grid-template-columns: minmax(0, 1fr); } }
+  td code, th code { white-space: nowrap; }
+  td.wrap code { white-space: normal; }
+  .steps { counter-reset: step; list-style: none; padding-left: 0; max-width: 72ch; }
+  .steps > li { counter-increment: step; position: relative; margin: 0 0 16px; padding-left: 44px; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 600 13px/28px var(--font-mono); text-align: center; }
+  .where { font: 12.5px var(--font-mono); color: var(--muted); display: block; margin-top: 3px; }
+  .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 90px; padding-top: 28px; border-top: 1px solid var(--rule); }
+  .pager a { display: block; padding: 14px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 600; }
+  .pager a:hover { border-color: var(--accent); }
+  .pager a.next { text-align: right; }
+  .pager small { display: block; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  @media (max-width: 920px) { .onpage { display: none; } }
+
+  @media (max-width: 920px) {
+    .page { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 20px; }
+    .rail { position: static; height: auto; overflow: visible; padding: 28px 0 0; gap: 20px; }
+    .toc { display: none; }
+    main { padding-top: 36px; }
+    .diagram-hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<aside class="rail">
+  <a class="brand" href="index.html"><b>Sentra</b> / developer tutorial</a>
+  <nav class="chapters" aria-label="Chapters">
+    <a href="index.html"><i>1</i>Start here</a>
+    <a href="solution-layout.html"><i>2</i>The solution layout</a>
+    <a href="follow-an-alert.html"><i>3</i>Follow an alert</a>
+    <a href="process.html" class="current" aria-current="page"><i>4</i>The system as a process</a>
+    <a href="simulator.html"><i>5</i>The simulator and outside systems</a>
+    <a href="ingestion.html"><i>6</i>Ingestion module</a>
+    <a href="incidents.html"><i>7</i>Incidents module</a>
+    <a href="response.html"><i>8</i>Response module</a>
+    <a href="analyst.html"><i>9</i>Analyst module and the web app</a>
+    <a href="web-app.html"><i>10</i>The web app</a>
+    <a href="messaging.html"><i>11</i>How modules communicate</a>
+    <a href="database.html"><i>12</i>The database</a>
+    <a href="hosts.html"><i>13</i>Hosts, scaling and the modular monolith</a>
+    <a href="working-here.html"><i>14</i>Working in the code base</a>
+  </nav>
+  <div class="onpage">
+    <p class="rail-label">On this page</p>
+    <nav class="toc" aria-label="On this page"></nav>
+  </div>
+</aside>
+
+<main>
+<p class="eyebrow">Chapter 4 of 14</p>
+<h1>The system as a process</h1>
+<p class="lead">The previous chapter followed one alert through the code. This one steps back and draws the same journey as business processes, one lane per participant, in the BPMN notation. Read a lane from left to right to see what that host or person does; follow a dashed arrow to see where work passes from one to another.</p>
+
+<h2>How to read the diagrams</h2>
+<div class="table"><table>
+  <thead><tr><th>Symbol</th><th>Means</th><th>In Sentra</th></tr></thead>
+  <tbody>
+    <tr><td>Lane</td><td>One participant. Grey lanes are outside Sentra.</td><td>A host (Ingestion API, Pipeline Worker, Response Worker, Analyst API), an analyst, an alert source, an executor.</td></tr>
+    <tr><td>Thin circle</td><td>Start event: the process begins.</td><td>Something outside starts it.</td></tr>
+    <tr><td>Circle with an envelope</td><td>Message start or catch: the process waits for a message.</td><td>A Kafka message arrives, or an HTTP request.</td></tr>
+    <tr><td>Thick circle</td><td>End event. With a filled envelope: it ends by sending a message.</td><td>The handler commits; the message leaves through the outbox.</td></tr>
+    <tr><td>Circle with a clock</td><td>Timer event: waits until a time.</td><td>A scheduled local message (<code>TriageIncident</code>, <code>ExpireResponseAction</code>, a retry).</td></tr>
+    <tr><td>Diamond</td><td>Gateway: exactly one outgoing path is taken.</td><td>An <code>if</code> in the aggregate or the handler.</td></tr>
+    <tr><td>Diamond with a pentagon</td><td>Event-based gateway: whichever event comes first wins.</td><td>An approval decision against the approval deadline.</td></tr>
+    <tr><td>Solid arrow</td><td>Sequence flow, inside one lane.</td><td>The next step in the same host.</td></tr>
+    <tr><td>Dashed arrow</td><td>Message flow, between lanes.</td><td>A Kafka topic, an HTTP call, a SignalR push. The label says which.</td></tr>
+  </tbody>
+</table></div>
+<div class="note"><b>Why a message between every host?</b> Each lane is a separate process that commits its own transaction. Nothing in one lane waits on another: a host finishes its step, puts a message in its outbox and is done. That is why every lane change in the diagrams is a dashed arrow and never a solid one. See <a href="messaging.html">How modules communicate</a>.</div>
+
+<h2>From alert to verdict</h2>
+<figure class="diagram" data-bpmn="diagrams/process-alert-to-verdict.bpmn.json">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2166 552" width="2166" height="552" font-family="Segoe UI, system-ui, sans-serif"><defs>
+<marker id="bpmn-seq" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="var(--ink)"/></marker>
+<marker id="bpmn-msg" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.2"/></marker>
+<marker id="bpmn-msg-start" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7"><circle cx="5" cy="5" r="4" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.2"/></marker>
+</defs>
+<rect x="0.5" y="0.5" width="2165" height="106" fill="var(--paper)" stroke="var(--rule-strong)" stroke-dasharray="6 4"/>
+<rect x="0.5" y="0.5" width="46" height="106" fill="var(--tint)" stroke="var(--rule-strong)" stroke-dasharray="6 4"/>
+<text transform="rotate(-90 23 53)" x="23" y="53" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="600" fill="var(--ink)"><tspan x="23" dy="0">Alert source</tspan></text>
+<rect x="0.5" y="106.5" width="2165" height="184" fill="var(--surface)" stroke="var(--rule-strong)"/>
+<rect x="0.5" y="106.5" width="46" height="184" fill="var(--tint)" stroke="var(--rule-strong)"/>
+<text transform="rotate(-90 23 198)" x="23" y="198" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="600" fill="var(--ink)"><tspan x="23" dy="0">Ingestion API</tspan></text>
+<rect x="0.5" y="290.5" width="2165" height="262" fill="var(--surface)" stroke="var(--rule-strong)"/>
+<rect x="0.5" y="290.5" width="46" height="262" fill="var(--tint)" stroke="var(--rule-strong)"/>
+<text transform="rotate(-90 23 421)" x="23" y="414" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="600" fill="var(--ink)"><tspan x="23" dy="0">Pipeline</tspan><tspan x="23" dy="14">Worker</tspan></text>
+<path d="M158 50 L227 50" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M291 77 L291 139" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 4" marker-start="url(#bpmn-msg-start)" marker-end="url(#bpmn-msg)"/>
+<path d="M591 129 L591 67" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 4" marker-start="url(#bpmn-msg-start)" marker-end="url(#bpmn-msg)"/>
+<path d="M308 156 L419 156" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M463 156 L527 156" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M441 178 L441 234 L574 234" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M655 156 L724 156" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M741 173 L741 323" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 4" marker-start="url(#bpmn-msg-start)" marker-end="url(#bpmn-msg)"/>
+<path d="M758 340 L869 340" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M913 340 L977 340" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M891 362 L891 418 L977 418" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1105 340 L1127 340" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1105 418 L1109 418 L1109 340 L1127 340" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1255 340 L1324 340" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1358 340 L1469 340" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1513 340 L1577 340" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1491 362 L1491 418 L1624 418" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1705 340 L1727 340" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1855 340 L1919 340" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1963 340 L2074 340" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1941 362 L1941 418 L2074 418" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1941 362 L1941 496 L2074 496" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<circle cx="141" cy="50" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><text x="141" y="83" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="141" dy="0">Alert to report</tspan></text>
+<rect x="227" y="23" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="291" y="50" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="291" dy="0">Post the alert</tspan></text>
+<circle cx="591" cy="50" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><text x="591" y="23" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="591" dy="0">Receipt received</tspan></text>
+<circle cx="291" cy="156" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><rect x="284" y="151" width="14" height="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.2"/><path d="M284 151 L291 157 L298 151" fill="none" stroke="var(--ink)" stroke-width="1.2"/><text x="291" y="189" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="291" dy="0">Alert posted</tspan></text>
+<path d="M441 134 L463 156 L441 178 L419 156 Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><path d="M434 149 L448 163 M448 149 L434 163" stroke="var(--ink)" stroke-width="2.4"/><text x="441" y="111" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="441" dy="0">Source alert</tspan><tspan x="441" dy="13">id known?</tspan></text>
+<rect x="527" y="129" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="591" y="142.5" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="591" dy="0">Store alert;</tspan><tspan x="591" dy="13.5">AlertReceived</tspan><tspan x="591" dy="13.5">into the outbox</tspan></text>
+<circle cx="591" cy="234" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><text x="591" y="267" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="591" dy="0">200 already received</tspan></text>
+<circle cx="741" cy="156" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><rect x="734" y="151" width="14" height="10" fill="var(--ink)" stroke="var(--ink)" stroke-width="1.2"/><path d="M734 151 L741 157 L748 151" fill="none" stroke="var(--surface)" stroke-width="1.2"/><text x="741" y="129" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="741" dy="0">AlertReceived</tspan></text>
+<circle cx="741" cy="340" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><rect x="734" y="335" width="14" height="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.2"/><path d="M734 335 L741 341 L748 335" fill="none" stroke="var(--ink)" stroke-width="1.2"/><text x="741" y="373" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="741" dy="0">AlertReceived</tspan></text>
+<path d="M891 318 L913 340 L891 362 L869 340 Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><path d="M884 333 L898 347 M898 333 L884 347" stroke="var(--ink)" stroke-width="2.4"/><text x="891" y="295" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="891" dy="0">Open incident</tspan><tspan x="891" dy="13">in its window?</tspan></text>
+<rect x="977" y="313" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="1041" y="333.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1041" dy="0">Add the alert</tspan><tspan x="1041" dy="13.5">to the incident</tspan></text>
+<rect x="977" y="391" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="1041" y="411.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1041" dy="0">Open a new incident</tspan><tspan x="1041" dy="13.5">(IncidentOpened)</tspan></text>
+<rect x="1127" y="313" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="1191" y="333.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1191" dy="0">Commit; schedule</tspan><tspan x="1191" dy="13.5">TriageIncident</tspan></text>
+<circle cx="1341" cy="340" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.4"/><circle cx="1341" cy="340" r="13.5" fill="none" stroke="var(--ink)" stroke-width="1.2"/><path d="M1341 340 L1341 332 M1341 340 L1347 342" stroke="var(--ink)" stroke-width="1.4" fill="none"/><text x="1341" y="366.5" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1341" dy="0">Settle delay</tspan><tspan x="1341" dy="13">passed</tspan></text>
+<path d="M1491 318 L1513 340 L1491 362 L1469 340 Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><path d="M1484 333 L1498 347 M1498 333 L1484 347" stroke="var(--ink)" stroke-width="2.4"/><text x="1491" y="295" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1491" dy="0">Still awaiting</tspan><tspan x="1491" dy="13">this triage?</tspan></text>
+<circle cx="1641" cy="418" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><text x="1641" y="444.5" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1641" dy="0">Newer triage</tspan><tspan x="1641" dy="13">on its way</tspan></text>
+<rect x="1577" y="313" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="1641" y="326.5" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1641" dy="0">Judge the incident</tspan><tspan x="1641" dy="13.5">(agent; rules</tspan><tspan x="1641" dy="13.5">as fallback)</tspan></text>
+<rect x="1727" y="313" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="1791" y="333.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1791" dy="0">Record verdict;</tspan><tspan x="1791" dy="13.5">IncidentTriaged</tspan></text>
+<path d="M1941 318 L1963 340 L1941 362 L1919 340 Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><path d="M1934 333 L1948 347 M1948 333 L1934 347" stroke="var(--ink)" stroke-width="2.4"/><text x="1941" y="308" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1941" dy="0">Verdict?</tspan></text>
+<circle cx="2091" cy="340" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><rect x="2084" y="335" width="14" height="10" fill="var(--ink)" stroke="var(--ink)" stroke-width="1.2"/><path d="M2084 335 L2091 341 L2098 335" fill="none" stroke="var(--surface)" stroke-width="1.2"/><text x="2091" y="373" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="2091" dy="0">IncidentAutoResolved</tspan></text>
+<circle cx="2091" cy="418" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><rect x="2084" y="413" width="14" height="10" fill="var(--ink)" stroke="var(--ink)" stroke-width="1.2"/><path d="M2084 413 L2091 419 L2098 413" fill="none" stroke="var(--surface)" stroke-width="1.2"/><text x="2091" y="451" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="2091" dy="0">IncidentEscalated</tspan></text>
+<circle cx="2091" cy="496" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><rect x="2084" y="491" width="14" height="10" fill="var(--ink)" stroke="var(--ink)" stroke-width="1.2"/><path d="M2084 491 L2091 497 L2098 491" fill="none" stroke="var(--surface)" stroke-width="1.2"/><text x="2091" y="529" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="2091" dy="0">RequestResponseAction</tspan></text>
+<text x="298" y="108" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="298" dy="0">POST .../alerts</tspan></text>
+<text x="598" y="98" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="598" dy="0">202 Accepted</tspan></text>
+<text x="471" y="146" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="471" dy="0">no</tspan></text>
+<text x="562" y="225" text-anchor="end" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="562" dy="0">yes</tspan></text>
+<text x="748" y="248" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="748" dy="0">sentra.alerts</tspan></text>
+<text x="921" y="330" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="921" dy="0">yes</tspan></text>
+<text x="965" y="409" text-anchor="end" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="965" dy="0">no</tspan></text>
+<text x="1521" y="330" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1521" dy="0">yes</tspan></text>
+<text x="1612" y="409" text-anchor="end" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1612" dy="0">no</tspan></text>
+<text x="1971" y="330" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1971" dy="0">benign</tspan></text>
+<text x="2062" y="409" text-anchor="end" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="2062" dy="0">suspicious</tspan></text>
+<text x="2062" y="487" text-anchor="end" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="2062" dy="0">malicious</tspan></text></svg>
+<figcaption>Figure 1. An alert is received, grouped into an incident, and triaged. The three message ends on the right start the next two processes.</figcaption>
+</figure>
+<ul class="steps">
+  <li><b>Alert source.</b> Posts the alert and gets <code>202 Accepted</code> back as soon as Ingestion has stored it. It never waits for triage.</li>
+  <li><b>Ingestion API.</b> The only decision is whether it has seen this source alert id before. A repeat is answered with <code>200</code> and nothing more happens.</li>
+  <li><b>Pipeline Worker.</b> The <code>Incident</code> aggregate decides whether the alert joins an open incident or opens a new one. Either way the handler schedules <code>TriageIncident</code> a settle delay later, so a burst of alerts is triaged once. When the timer fires, a triage that a newer alert has replaced is skipped.</li>
+  <li><b>The verdict</b> picks the ending: benign closes the incident, suspicious hands it to an analyst, malicious asks for a response action.</li>
+</ul>
+
+<h2>An escalation</h2>
+<figure class="diagram" data-bpmn="diagrams/process-escalation.bpmn.json">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1416 396" width="1416" height="396" font-family="Segoe UI, system-ui, sans-serif"><defs>
+<marker id="bpmn-seq" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="var(--ink)"/></marker>
+<marker id="bpmn-msg" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.2"/></marker>
+<marker id="bpmn-msg-start" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7"><circle cx="5" cy="5" r="4" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.2"/></marker>
+</defs>
+<rect x="0.5" y="0.5" width="1415" height="106" fill="var(--surface)" stroke="var(--rule-strong)"/>
+<rect x="0.5" y="0.5" width="46" height="106" fill="var(--tint)" stroke="var(--rule-strong)"/>
+<text transform="rotate(-90 23 53)" x="23" y="46" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="600" fill="var(--ink)"><tspan x="23" dy="0">Pipeline</tspan><tspan x="23" dy="14">Worker</tspan></text>
+<rect x="0.5" y="106.5" width="1415" height="184" fill="var(--surface)" stroke="var(--rule-strong)"/>
+<rect x="0.5" y="106.5" width="46" height="184" fill="var(--tint)" stroke="var(--rule-strong)"/>
+<text transform="rotate(-90 23 198)" x="23" y="198" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="600" fill="var(--ink)"><tspan x="23" dy="0">Analyst API</tspan></text>
+<rect x="0.5" y="290.5" width="1415" height="106" fill="var(--paper)" stroke="var(--rule-strong)" stroke-dasharray="6 4"/>
+<rect x="0.5" y="290.5" width="46" height="106" fill="var(--tint)" stroke="var(--rule-strong)" stroke-dasharray="6 4"/>
+<text transform="rotate(-90 23 343)" x="23" y="343" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="600" fill="var(--ink)"><tspan x="23" dy="0">Analyst</tspan></text>
+<path d="M205 50 L274 50" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M291 67 L291 139" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 4" marker-start="url(#bpmn-msg-start)" marker-end="url(#bpmn-msg)"/>
+<path d="M308 156 L419 156" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M463 156 L527 156" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M441 178 L441 217" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M591 183 L591 323" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 4" marker-start="url(#bpmn-msg-start)" marker-end="url(#bpmn-msg)"/>
+<path d="M655 156 L827 156" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M608 340 L677 340" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M741 313 L741 302 L891 302 L891 183" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 4" marker-start="url(#bpmn-msg-start)" marker-end="url(#bpmn-msg)"/>
+<path d="M805 340 L827 340" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M955 340 L977 340" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M955 156 L1127 156" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1041 313 L1041 302 L1191 302 L1191 183" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 4" marker-start="url(#bpmn-msg-start)" marker-end="url(#bpmn-msg)"/>
+<path d="M1255 156 L1324 156" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1105 340 L1324 340" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<rect x="77" y="23" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="141" y="43.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="141" dy="0">Record a</tspan><tspan x="141" dy="13.5">suspicious verdict</tspan></text>
+<circle cx="291" cy="50" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><rect x="284" y="45" width="14" height="10" fill="var(--ink)" stroke="var(--ink)" stroke-width="1.2"/><path d="M284 45 L291 51 L298 45" fill="none" stroke="var(--surface)" stroke-width="1.2"/><text x="291" y="23" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="291" dy="0">IncidentEscalated</tspan></text>
+<circle cx="291" cy="156" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><rect x="284" y="151" width="14" height="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.2"/><path d="M284 151 L291 157 L298 151" fill="none" stroke="var(--ink)" stroke-width="1.2"/><text x="291" y="189" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="291" dy="0">IncidentEscalated</tspan></text>
+<path d="M441 134 L463 156 L441 178 L419 156 Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><path d="M434 149 L448 163 M448 149 L434 163" stroke="var(--ink)" stroke-width="2.4"/><text x="441" y="111" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="441" dy="0">Escalation for this</tspan><tspan x="441" dy="13">incident exists?</tspan></text>
+<circle cx="441" cy="234" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><text x="441" y="267" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="441" dy="0">Duplicate ignored</tspan></text>
+<rect x="527" y="129" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="591" y="142.5" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="591" dy="0">Open escalation;</tspan><tspan x="591" dy="13.5">tell browsers</tspan><tspan x="591" dy="13.5">(SignalR)</tspan></text>
+<rect x="827" y="129" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="891" y="149.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="891" dy="0">Escalation.Claim</tspan><tspan x="891" dy="13.5">(first analyst wins)</tspan></text>
+<rect x="1127" y="129" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="1191" y="142.5" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1191" dy="0">Escalation.Close;</tspan><tspan x="1191" dy="13.5">EscalationClosed</tspan><tspan x="1191" dy="13.5">into the outbox</tspan></text>
+<circle cx="1341" cy="156" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><rect x="1334" y="151" width="14" height="10" fill="var(--ink)" stroke="var(--ink)" stroke-width="1.2"/><path d="M1334 151 L1341 157 L1348 151" fill="none" stroke="var(--surface)" stroke-width="1.2"/><text x="1341" y="189" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1341" dy="0">EscalationClosed</tspan></text>
+<circle cx="591" cy="340" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><rect x="584" y="335" width="14" height="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.2"/><path d="M584 335 L591 341 L598 335" fill="none" stroke="var(--ink)" stroke-width="1.2"/><text x="591" y="373" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="591" dy="0">Escalation listed</tspan></text>
+<rect x="677" y="313" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="741" y="333.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="741" dy="0">Claim the</tspan><tspan x="741" dy="13.5">escalation</tspan></text>
+<rect x="827" y="313" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="891" y="340" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="891" dy="0">Investigate</tspan></text>
+<rect x="977" y="313" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="1041" y="333.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1041" dy="0">Close as true or</tspan><tspan x="1041" dy="13.5">false positive</tspan></text>
+<circle cx="1341" cy="340" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><text x="1341" y="373" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1341" dy="0">Done</tspan></text>
+<text x="298" y="103" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="298" dy="0">sentra.incidents</tspan></text>
+<text x="471" y="146" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="471" dy="0">no</tspan></text>
+<text x="448" y="192" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="448" dy="0">yes</tspan></text>
+<text x="598" y="253" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="598" dy="0">SignalR push</tspan></text>
+<text x="898" y="242.5" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="898" dy="0">POST .../claim</tspan></text>
+<text x="1198" y="242.5" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1198" dy="0">POST .../close</tspan></text></svg>
+<figcaption>Figure 2. A suspicious incident is handed to an analyst, claimed, worked and closed.</figcaption>
+</figure>
+<p>The Analyst API is the only Sentra lane the analyst talks to. Their browser learns about the new escalation over SignalR, and every action they take is an HTTP request that the API turns into a method call on the <code>Escalation</code> aggregate. Two analysts claiming at once is settled by the aggregate's version column: the second commit fails, the use case reloads the escalation, and the second analyst is told it is claimed by another. Closing records the outcome (true or false positive) and publishes <code>EscalationClosed</code>. See <a href="analyst.html">Analyst module and the web app</a>.</p>
+
+<h2>A response action</h2>
+<figure class="diagram" data-bpmn="diagrams/process-response-action.bpmn.json">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2166 686" width="2166" height="686" font-family="Segoe UI, system-ui, sans-serif"><defs>
+<marker id="bpmn-seq" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="var(--ink)"/></marker>
+<marker id="bpmn-msg" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.2"/></marker>
+<marker id="bpmn-msg-start" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7"><circle cx="5" cy="5" r="4" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.2"/></marker>
+</defs>
+<rect x="0.5" y="0.5" width="2165" height="106" fill="var(--paper)" stroke="var(--rule-strong)" stroke-dasharray="6 4"/>
+<rect x="0.5" y="0.5" width="46" height="106" fill="var(--tint)" stroke="var(--rule-strong)" stroke-dasharray="6 4"/>
+<text transform="rotate(-90 23 53)" x="23" y="53" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="600" fill="var(--ink)"><tspan x="23" dy="0">Analyst</tspan></text>
+<rect x="0.5" y="106.5" width="2165" height="106" fill="var(--surface)" stroke="var(--rule-strong)"/>
+<rect x="0.5" y="106.5" width="46" height="106" fill="var(--tint)" stroke="var(--rule-strong)"/>
+<text transform="rotate(-90 23 159)" x="23" y="159" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="600" fill="var(--ink)"><tspan x="23" dy="0">Analyst API</tspan></text>
+<rect x="0.5" y="212.5" width="2165" height="106" fill="var(--surface)" stroke="var(--rule-strong)"/>
+<rect x="0.5" y="212.5" width="46" height="106" fill="var(--tint)" stroke="var(--rule-strong)"/>
+<text transform="rotate(-90 23 265)" x="23" y="258" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="600" fill="var(--ink)"><tspan x="23" dy="0">Pipeline</tspan><tspan x="23" dy="14">Worker</tspan></text>
+<rect x="0.5" y="318.5" width="2165" height="262" fill="var(--surface)" stroke="var(--rule-strong)"/>
+<rect x="0.5" y="318.5" width="46" height="262" fill="var(--tint)" stroke="var(--rule-strong)"/>
+<text transform="rotate(-90 23 449)" x="23" y="449" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="600" fill="var(--ink)"><tspan x="23" dy="0">Response Worker</tspan></text>
+<rect x="0.5" y="580.5" width="2165" height="106" fill="var(--paper)" stroke="var(--rule-strong)" stroke-dasharray="6 4"/>
+<rect x="0.5" y="580.5" width="46" height="106" fill="var(--tint)" stroke="var(--rule-strong)" stroke-dasharray="6 4"/>
+<text transform="rotate(-90 23 633)" x="23" y="633" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="600" fill="var(--ink)"><tspan x="23" dy="0">Executor</tspan></text>
+<path d="M205 262 L274 262" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M291 279 L291 351" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 4" marker-start="url(#bpmn-msg-start)" marker-end="url(#bpmn-msg)"/>
+<path d="M308 368 L419 368" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M463 368 L527 368" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M441 390 L441 446 L574 446" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M655 368 L719 368" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M763 368 L1577 368" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M741 390 L741 446 L827 446" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M741 390 L741 524 L874 524" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M955 446 L1019 446" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M891 419 L891 173" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 4" marker-start="url(#bpmn-msg-start)" marker-end="url(#bpmn-msg)"/>
+<path d="M1063 446 L1174 446" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1041 468 L1041 524 L1174 524" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1208 446 L1319 446" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1363 446 L1474 446" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1341 424 L1341 368 L1577 368" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1208 524 L1277 524" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1405 524 L1474 524" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1641 395 L1641 603" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 4" marker-start="url(#bpmn-msg-start)" marker-end="url(#bpmn-msg)"/>
+<path d="M1705 368 L1769 368" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1813 368 L2074 368" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1791 390 L1791 446 L1919 446" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1963 446 L2074 446" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1941 468 L1941 507" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1941 541 L1941 566 L1609 566 L1609 395" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M908 156 L977 156" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1041 129 L1041 67" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 4" marker-start="url(#bpmn-msg-start)" marker-end="url(#bpmn-msg)"/>
+<path d="M1058 50 L1127 50" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1191 77 L1191 129" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 4" marker-start="url(#bpmn-msg-start)" marker-end="url(#bpmn-msg)"/>
+<path d="M1255 50 L1324 50" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1105 156 L1127 156" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1255 156 L1324 156" fill="none" stroke="var(--ink)" stroke-width="1.4" marker-end="url(#bpmn-seq)"/>
+<path d="M1191 183 L1191 429" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="6 4" marker-start="url(#bpmn-msg-start)" marker-end="url(#bpmn-msg)"/>
+<rect x="77" y="235" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="141" y="255.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="141" dy="0">Record a</tspan><tspan x="141" dy="13.5">malicious verdict</tspan></text>
+<circle cx="291" cy="262" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><rect x="284" y="257" width="14" height="10" fill="var(--ink)" stroke="var(--ink)" stroke-width="1.2"/><path d="M284 257 L291 263 L298 257" fill="none" stroke="var(--surface)" stroke-width="1.2"/><text x="291" y="235" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="291" dy="0">RequestResponseAction</tspan></text>
+<circle cx="291" cy="368" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><rect x="284" y="363" width="14" height="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.2"/><path d="M284 363 L291 369 L298 363" fill="none" stroke="var(--ink)" stroke-width="1.2"/><text x="291" y="401" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="291" dy="0">RequestResponseAction</tspan></text>
+<path d="M441 346 L463 368 L441 390 L419 368 Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><path d="M434 361 L448 375 M448 361 L434 375" stroke="var(--ink)" stroke-width="2.4"/><text x="441" y="323" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="441" dy="0">Incident already</tspan><tspan x="441" dy="13">answered?</tspan></text>
+<circle cx="591" cy="446" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><text x="591" y="479" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="591" dy="0">Duplicate ignored</tspan></text>
+<rect x="527" y="341" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="591" y="361.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="591" dy="0">Guardrail policy</tspan><tspan x="591" dy="13.5">decides</tspan></text>
+<path d="M741 346 L763 368 L741 390 L719 368 Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><path d="M734 361 L748 375 M748 361 L734 375" stroke="var(--ink)" stroke-width="2.4"/><text x="741" y="336" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="741" dy="0">Decision?</tspan></text>
+<rect x="827" y="419" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="891" y="439.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="891" dy="0">Hold; schedule</tspan><tspan x="891" dy="13.5">ExpireResponseAction</tspan></text>
+<circle cx="891" cy="524" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><rect x="884" y="519" width="14" height="10" fill="var(--ink)" stroke="var(--ink)" stroke-width="1.2"/><path d="M884 519 L891 525 L898 519" fill="none" stroke="var(--surface)" stroke-width="1.2"/><text x="891" y="557" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="891" dy="0">ResponseActionBlocked</tspan></text>
+<path d="M1041 424 L1063 446 L1041 468 L1019 446 Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><circle cx="1041" cy="446" r="10" fill="none" stroke="var(--ink)" stroke-width="1.1"/><circle cx="1041" cy="446" r="7.5" fill="none" stroke="var(--ink)" stroke-width="1.1"/><path d="M1041 441.5 L1045.3 444.6 L1043.7 449.6 L1038.3 449.6 L1036.7 444.6 Z" fill="none" stroke="var(--ink)" stroke-width="1.1"/><text x="1041" y="401" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1041" dy="0">Whichever</tspan><tspan x="1041" dy="13">comes first</tspan></text>
+<circle cx="1191" cy="446" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.4"/><circle cx="1191" cy="446" r="13.5" fill="none" stroke="var(--ink)" stroke-width="1.2"/><rect x="1184" y="441" width="14" height="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.2"/><path d="M1184 441 L1191 447 L1198 441" fill="none" stroke="var(--ink)" stroke-width="1.2"/><text x="1191" y="479" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1191" dy="0">ApprovalDecided</tspan></text>
+<circle cx="1191" cy="524" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.4"/><circle cx="1191" cy="524" r="13.5" fill="none" stroke="var(--ink)" stroke-width="1.2"/><path d="M1191 524 L1191 516 M1191 524 L1197 526" stroke="var(--ink)" stroke-width="1.4" fill="none"/><text x="1191" y="550.5" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1191" dy="0">Approval</tspan><tspan x="1191" dy="13">deadline</tspan></text>
+<path d="M1341 424 L1363 446 L1341 468 L1319 446 Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><path d="M1334 439 L1348 453 M1348 439 L1334 453" stroke="var(--ink)" stroke-width="2.4"/><text x="1341" y="482" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1341" dy="0">Approved?</tspan></text>
+<rect x="1277" y="497" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="1341" y="524" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1341" dy="0">Expire the action</tspan></text>
+<circle cx="1491" cy="446" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><rect x="1484" y="441" width="14" height="10" fill="var(--ink)" stroke="var(--ink)" stroke-width="1.2"/><path d="M1484 441 L1491 447 L1498 441" fill="none" stroke="var(--surface)" stroke-width="1.2"/><text x="1491" y="479" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1491" dy="0">ResponseActionBlocked</tspan></text>
+<circle cx="1491" cy="524" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><rect x="1484" y="519" width="14" height="10" fill="var(--ink)" stroke="var(--ink)" stroke-width="1.2"/><path d="M1484 519 L1491 525 L1498 519" fill="none" stroke="var(--surface)" stroke-width="1.2"/><text x="1491" y="557" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1491" dy="0">ResponseActionExpired</tspan></text>
+<rect x="1577" y="341" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="1641" y="361.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1641" dy="0">ExecuteResponseAction:</tspan><tspan x="1641" dy="13.5">ask the executor</tspan></text>
+<path d="M1791 346 L1813 368 L1791 390 L1769 368 Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><path d="M1784 361 L1798 375 M1798 361 L1784 375" stroke="var(--ink)" stroke-width="2.4"/><text x="1791" y="336" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1791" dy="0">Carried out?</tspan></text>
+<circle cx="2091" cy="368" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><rect x="2084" y="363" width="14" height="10" fill="var(--ink)" stroke="var(--ink)" stroke-width="1.2"/><path d="M2084 363 L2091 369 L2098 363" fill="none" stroke="var(--surface)" stroke-width="1.2"/><text x="2091" y="401" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="2091" dy="0">ResponseActionExecuted</tspan></text>
+<path d="M1941 424 L1963 446 L1941 468 L1919 446 Z" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><path d="M1934 439 L1948 453 M1948 439 L1934 453" stroke="var(--ink)" stroke-width="2.4"/><text x="1941" y="414" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1941" dy="0">Attempts left?</tspan></text>
+<circle cx="2091" cy="446" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/><rect x="2084" y="441" width="14" height="10" fill="var(--ink)" stroke="var(--ink)" stroke-width="1.2"/><path d="M2084 441 L2091 447 L2098 441" fill="none" stroke="var(--surface)" stroke-width="1.2"/><text x="2091" y="479" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="2091" dy="0">ResponseActionFailed</tspan></text>
+<circle cx="1941" cy="524" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.4"/><circle cx="1941" cy="524" r="13.5" fill="none" stroke="var(--ink)" stroke-width="1.2"/><path d="M1941 524 L1941 516 M1941 524 L1947 526" stroke="var(--ink)" stroke-width="1.4" fill="none"/><text x="1964" y="538" text-anchor="start" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1964" dy="0">Pause, then retry</tspan></text>
+<circle cx="891" cy="156" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><rect x="884" y="151" width="14" height="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.2"/><path d="M884 151 L891 157 L898 151" fill="none" stroke="var(--ink)" stroke-width="1.2"/><text x="891" y="129" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="891" dy="0">ResponseActionHeld</tspan></text>
+<rect x="977" y="129" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="1041" y="149.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1041" dy="0">List as awaiting</tspan><tspan x="1041" dy="13.5">approval</tspan></text>
+<rect x="1127" y="129" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="1191" y="149.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1191" dy="0">Decide; publish</tspan><tspan x="1191" dy="13.5">ApprovalDecided</tspan></text>
+<circle cx="1341" cy="156" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/>
+<circle cx="1041" cy="50" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/><text x="1041" y="23" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1041" dy="0">Held action listed</tspan></text>
+<rect x="1127" y="23" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="1191" y="50" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1191" dy="0">Approve or reject</tspan></text>
+<circle cx="1341" cy="50" r="17" fill="var(--surface)" stroke="var(--ink)" stroke-width="3.6"/>
+<rect x="1577" y="603" width="128" height="54" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><text x="1641" y="623.25" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="400" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1641" dy="0">Carry out once</tspan><tspan x="1641" dy="13.5">per action id</tspan></text>
+<text x="298" y="315" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="298" dy="0">sentra.responses</tspan></text>
+<text x="471" y="358" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="471" dy="0">no</tspan></text>
+<text x="562" y="437" text-anchor="end" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="562" dy="0">yes</tspan></text>
+<text x="771" y="358" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="771" dy="0">approved</tspan></text>
+<text x="815" y="437" text-anchor="end" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="815" dy="0">held</tspan></text>
+<text x="862" y="515" text-anchor="end" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="862" dy="0">blocked</tspan></text>
+<text x="898" y="296" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="898" dy="0">ResponseActionHeld</tspan></text>
+<text x="1371" y="436" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1371" dy="0">rejected</tspan></text>
+<text x="1348" y="410" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1348" dy="0">approved</tspan></text>
+<text x="1648" y="499" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1648" dy="0">ExecuteAsync</tspan></text>
+<text x="1821" y="358" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1821" dy="0">yes</tspan></text>
+<text x="1907" y="437" text-anchor="end" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1907" dy="0">no</tspan></text>
+<text x="1971" y="436" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1971" dy="0">no</tspan></text>
+<text x="1948" y="482" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="400" fill="var(--muted)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1948" dy="0">yes</tspan></text>
+<text x="1048" y="98" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1048" dy="0">GET response-actions</tspan></text>
+<text x="1198" y="103" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1198" dy="0">POST .../approve</tspan></text>
+<text x="1198" y="306" text-anchor="start" dominant-baseline="middle" font-size="10.5" font-weight="600" fill="var(--ink)" style="paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round"><tspan x="1198" dy="0">ApprovalDecided</tspan></text></svg>
+<figcaption>Figure 3. A malicious verdict asks for a response action. The guardrail policy approves, blocks or holds it; a held action waits for an analyst or its deadline; an approved one is carried out with retries.</figcaption>
+</figure>
+<ul class="steps">
+  <li><b>Guardrail policy.</b> A protected entity blocks it. Otherwise the tenant's rule for that kind of action decides: approve (it goes straight to execution), block, or hold for approval.</li>
+  <li><b>Held.</b> Two things race: the analyst's approval decision, arriving from the Analyst API as <code>ApprovalDecided</code>, and the <code>ExpireResponseAction</code> message scheduled for the approval deadline. The <code>ResponseAction</code> aggregate accepts only the first; the loser finds the action no longer held and does nothing.</li>
+  <li><b>Execution.</b> <code>ExecuteResponseAction</code> asks the executor. A failure is retried after a pause until the attempts allowed run out, then the action is failed. The executor is asked to carry out each action id only once, so a retry after a lost reply is safe.</li>
+  <li><b>Audit log.</b> Not drawn: every step in the Response Worker lane adds an entry. See <a href="response.html">Response module</a>.</li>
+</ul>
+<p>Every message end in the Response Worker lane goes to <code>sentra.responses</code>, where the Analyst API keeps its view of the action up to date.</p>
+<nav class="pager" aria-label="Previous and next chapter"><a class="prev" href="follow-an-alert.html"><small>Previous</small>Follow an alert</a><a class="next" href="simulator.html"><small>Next</small>The simulator and outside systems</a></nav>
+</main>
+</div>
+
+<script type="module">
+  // Contents: one link per section heading, with the section in view highlighted.
+  const toc = document.querySelector('.toc');
+  const links = new Map();
+  for (const h of document.querySelectorAll('main h2')) {
+    h.id ||= h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.textContent = h.textContent;
+    toc.append(a);
+    links.set(h, a);
+  }
+  const spy = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      for (const a of links.values()) a.classList.remove('active');
+      links.get(e.target).classList.add('active');
+    }
+  }, { rootMargin: '0px 0px -75% 0px' });
+  for (const h of links.keys()) spy.observe(h);
+
+  for (const figure of document.querySelectorAll('figure.diagram')) {
+    const svg = figure.querySelector('svg');
+    if (svg) mountViewer(figure, svg);
+  }
+
+  // Wraps an SVG in a viewer: pan (drag, arrow keys), zoom (wheel, pinch, buttons, + and -), fit (0, double-click), expand (f, Esc).
+  // A click without dragging goes through to the diagram, so linked shapes open their page.
+  function mountViewer(figure, svg) {
+    const box = svg.viewBox && svg.viewBox.baseVal;
+    const w = box && box.width ? box.width : svg.getBoundingClientRect().width;
+    const h = box && box.height ? box.height : svg.getBoundingClientRect().height;
+    svg.removeAttribute('style');
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+
+    const view = document.createElement('div');
+    view.className = 'diagram-view';
+    view.tabIndex = 0;
+    view.setAttribute('role', 'group');
+    view.setAttribute('aria-label', 'Diagram. Drag to pan, scroll to zoom, plus and minus to zoom, zero to fit, F to expand.');
+    const stage = document.createElement('div');
+    stage.className = 'diagram-stage';
+    svg.replaceWith(view);
+    stage.append(svg);
+
+    const tools = document.createElement('div');
+    tools.className = 'diagram-tools';
+    const button = (label, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.title = title; b.setAttribute('aria-label', title);
+      b.addEventListener('click', fn);
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('dblclick', e => e.stopPropagation());
+      tools.append(b);
+      return b;
+    };
+    const hint = document.createElement('div');
+    hint.className = 'diagram-hint';
+    hint.textContent = svg.querySelector('a') ? 'click a part to open it · drag to pan · scroll to zoom' : 'drag to pan · scroll to zoom';
+    view.append(stage, tools, hint);
+    // The frame takes the diagram's shape, so a tall diagram is not shrunk into a short box.
+    const ideal = h * Math.min(1, (view.clientWidth - 48) / w) + 110;
+    view.style.setProperty('--frame-height', Math.round(Math.min(Math.max(ideal, 340), 1200)) + 'px');
+
+    const MIN = 0.1, MAX = 8;
+    let scale = 1, x = 0, y = 0;
+    const apply = () => { stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
+    const zoomAt = (cx, cy, factor) => {
+      const next = Math.min(MAX, Math.max(MIN, scale * factor));
+      x = cx - (cx - x) * (next / scale);
+      y = cy - (cy - y) * (next / scale);
+      scale = next;
+      apply();
+    };
+    const centre = () => [view.clientWidth / 2, view.clientHeight / 2];
+    const fit = () => {
+      scale = Math.min(view.clientWidth / w, view.clientHeight / h, 1.5) * 0.92;
+      x = (view.clientWidth - w * scale) / 2;
+      y = (view.clientHeight - h * scale) / 2;
+      apply();
+    };
+    const setFull = on => {
+      figure.classList.toggle('is-full', on);
+      full.textContent = on ? 'Close' : 'Expand';
+      document.documentElement.style.overflow = on ? 'hidden' : '';
+      if (on) view.focus();
+    };
+
+    button('−', 'Zoom out', () => zoomAt(...centre(), 0.8));
+    button('+', 'Zoom in', () => zoomAt(...centre(), 1.25));
+    button('Fit', 'Fit to view', fit);
+    const full = button('Expand', 'Expand to full window', () => setFull(!figure.classList.contains('is-full')));
+
+    view.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = view.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
+
+    const pointers = new Map();
+    let pinch = 0, start = [0, 0], moved = false;
+    view.addEventListener('pointerdown', e => {
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      start = [e.clientX, e.clientY];
+      moved = false;
+    });
+    view.addEventListener('pointermove', e => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      if (!moved && pointers.size === 1 && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) return;
+      if (!moved) { moved = true; view.setPointerCapture(e.pointerId); view.classList.add('dragging'); }
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pointers.size === 1) {
+        x += e.clientX - prev[0]; y += e.clientY - prev[1]; apply();
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const r = view.getBoundingClientRect();
+        if (pinch) zoomAt((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top, dist / pinch);
+        pinch = dist;
+      }
+    });
+    const release = e => {
+      pointers.delete(e.pointerId);
+      pinch = 0;
+      if (!pointers.size) view.classList.remove('dragging');
+    };
+    view.addEventListener('pointerup', release);
+    view.addEventListener('pointercancel', release);
+    view.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
+    view.addEventListener('dblclick', e => { if (!e.target.closest('a')) fit(); });
+
+    view.addEventListener('keydown', e => {
+      const step = 60;
+      const keys = {
+        '+': () => zoomAt(...centre(), 1.25), '=': () => zoomAt(...centre(), 1.25),
+        '-': () => zoomAt(...centre(), 0.8), '0': fit,
+        f: () => setFull(!figure.classList.contains('is-full')),
+        Escape: () => setFull(false),
+        ArrowLeft: () => { x += step; apply(); }, ArrowRight: () => { x -= step; apply(); },
+        ArrowUp: () => { y += step; apply(); }, ArrowDown: () => { y -= step; apply(); },
+      };
+      if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+    });
+
+    new ResizeObserver(fit).observe(view);
+    fit();
+  }
+</script>
+</body>
+</html>

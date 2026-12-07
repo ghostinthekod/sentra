@@ -1,0 +1,32 @@
+direction: down
+classes: {
+  shared: {style.stroke-dash: 4}
+  part: {style.shadow: true}
+}
+
+apphost: "Sentra.AppHost\nAspire: starts everything locally" {class: shared}
+
+module: "A module with domain logic (Incidents, Response, Analyst)" {
+  host: "Host\ncomposition root, endpoints, configuration" {class: part}
+  infra: "Infrastructure\nEF Core, Kafka, LLM, executor" {class: part}
+  app: "Application\nhandlers, use cases, ports" {class: part}
+  domain: "Domain\naggregates, value objects, domain events" {class: part}
+  host -> infra
+  infra -> app
+  app -> domain
+}
+
+thin: "A thin module" {
+  ingestion: "Sentra.Ingestion\none project: endpoint, handler, DbContext" {class: part}
+}
+
+contracts: "Sentra.Contracts\nmessages between modules, topic names" {class: shared}
+defaults: "Sentra.ServiceDefaults\ntelemetry, OpenAPI description" {class: shared}
+
+apphost -> module.host: runs
+apphost -> thin.ingestion: runs
+module.app -> contracts: reads and writes messages
+module.infra -> contracts: routes messages
+module.host -> defaults
+thin.ingestion -> contracts
+thin.ingestion -> defaults

@@ -1,0 +1,82 @@
+{
+  "lanes": [
+    { "id": "analyst", "label": "Analyst", "rows": 1, "external": true },
+    { "id": "api", "label": "Analyst API", "rows": 1 },
+    { "id": "pipeline", "label": "Pipeline\nWorker", "rows": 1 },
+    { "id": "response", "label": "Response Worker", "rows": 3 },
+    { "id": "executor", "label": "Executor", "rows": 1, "external": true }
+  ],
+  "nodes": [
+    { "id": "q_record", "lane": "pipeline", "col": 0, "type": "task", "label": "Record a\nmalicious verdict" },
+    { "id": "q_end", "lane": "pipeline", "col": 1, "type": "message-end", "label": "RequestResponseAction" },
+
+    { "id": "r_start", "lane": "response", "col": 1, "type": "message-start", "label": "RequestResponseAction" },
+    { "id": "r_known", "lane": "response", "col": 2, "type": "gateway", "label": "Incident already\nanswered?" },
+    { "id": "r_dup", "lane": "response", "col": 3, "row": 1, "type": "end", "label": "Duplicate ignored" },
+    { "id": "r_decide", "lane": "response", "col": 3, "type": "task", "label": "Guardrail policy\ndecides" },
+    { "id": "r_outcome", "lane": "response", "col": 4, "type": "gateway", "label": "Decision?" },
+    { "id": "r_hold", "lane": "response", "col": 5, "row": 1, "type": "task", "label": "Hold; schedule\nExpireResponseAction" },
+    { "id": "r_blocked", "lane": "response", "col": 5, "row": 2, "type": "message-end", "label": "ResponseActionBlocked" },
+    { "id": "r_wait", "lane": "response", "col": 6, "row": 1, "type": "event-gateway", "label": "Whichever\ncomes first" },
+    { "id": "r_decided", "lane": "response", "col": 7, "row": 1, "type": "message-catch", "label": "ApprovalDecided" },
+    { "id": "r_deadline", "lane": "response", "col": 7, "row": 2, "type": "timer", "label": "Approval\ndeadline" },
+    { "id": "r_approved_q", "lane": "response", "col": 8, "row": 1, "type": "gateway", "label": "Approved?" },
+    { "id": "r_expire", "lane": "response", "col": 8, "row": 2, "type": "task", "label": "Expire the action" },
+    { "id": "r_rejected", "lane": "response", "col": 9, "row": 1, "type": "message-end", "label": "ResponseActionBlocked" },
+    { "id": "r_expired", "lane": "response", "col": 9, "row": 2, "type": "message-end", "label": "ResponseActionExpired" },
+    { "id": "r_exec", "lane": "response", "col": 10, "type": "task", "label": "ExecuteResponseAction:\nask the executor" },
+    { "id": "r_ok", "lane": "response", "col": 11, "type": "gateway", "label": "Carried out?" },
+    { "id": "r_done", "lane": "response", "col": 13, "type": "message-end", "label": "ResponseActionExecuted" },
+    { "id": "r_left", "lane": "response", "col": 12, "row": 1, "type": "gateway", "label": "Attempts left?" },
+    { "id": "r_failed", "lane": "response", "col": 13, "row": 1, "type": "message-end", "label": "ResponseActionFailed" },
+    { "id": "r_pause", "lane": "response", "col": 12, "row": 2, "type": "timer", "label": "Pause, then retry" },
+
+    { "id": "a_held", "lane": "api", "col": 5, "type": "message-start", "label": "ResponseActionHeld" },
+    { "id": "a_list", "lane": "api", "col": 6, "type": "task", "label": "List as awaiting\napproval" },
+    { "id": "a_decide", "lane": "api", "col": 7, "type": "task", "label": "Decide; publish\nApprovalDecided" },
+    { "id": "a_end", "lane": "api", "col": 8, "type": "end" },
+
+    { "id": "h_start", "lane": "analyst", "col": 6, "type": "start", "label": "Held action listed" },
+    { "id": "h_decide", "lane": "analyst", "col": 7, "type": "task", "label": "Approve or reject" },
+    { "id": "h_end", "lane": "analyst", "col": 8, "type": "end" },
+
+    { "id": "x_run", "lane": "executor", "col": 10, "type": "task", "label": "Carry out once\nper action id" }
+  ],
+  "flows": [
+    { "from": "q_record", "to": "q_end" },
+    { "from": "q_end", "to": "r_start", "label": "sentra.responses" },
+
+    { "from": "r_start", "to": "r_known" },
+    { "from": "r_known", "to": "r_decide", "label": "no" },
+    { "from": "r_known", "to": "r_dup", "label": "yes", "labelPos": "end" },
+    { "from": "r_decide", "to": "r_outcome" },
+    { "from": "r_outcome", "to": "r_exec", "label": "approved" },
+    { "from": "r_outcome", "to": "r_hold", "label": "held", "labelPos": "end" },
+    { "from": "r_outcome", "to": "r_blocked", "label": "blocked", "labelPos": "end" },
+    { "from": "r_hold", "to": "r_wait" },
+    { "from": "r_hold", "to": "a_held", "label": "ResponseActionHeld" },
+    { "from": "r_wait", "to": "r_decided" },
+    { "from": "r_wait", "to": "r_deadline" },
+    { "from": "r_decided", "to": "r_approved_q" },
+    { "from": "r_approved_q", "to": "r_rejected", "label": "rejected" },
+    { "from": "r_approved_q", "to": "r_exec", "label": "approved" },
+    { "from": "r_deadline", "to": "r_expire" },
+    { "from": "r_expire", "to": "r_expired" },
+    { "from": "r_exec", "to": "x_run", "label": "ExecuteAsync" },
+    { "from": "r_exec", "to": "r_ok" },
+    { "from": "r_ok", "to": "r_done", "label": "yes" },
+    { "from": "r_ok", "to": "r_left", "label": "no", "labelPos": "end" },
+    { "from": "r_left", "to": "r_failed", "label": "no" },
+    { "from": "r_left", "to": "r_pause", "label": "yes" },
+    { "from": "r_pause", "to": "r_exec" },
+
+    { "from": "a_held", "to": "a_list" },
+    { "from": "a_list", "to": "h_start", "label": "GET response-actions" },
+    { "from": "h_start", "to": "h_decide" },
+    { "from": "h_decide", "to": "a_decide", "label": "POST .../approve" },
+    { "from": "h_decide", "to": "h_end" },
+    { "from": "a_list", "to": "a_decide" },
+    { "from": "a_decide", "to": "a_end" },
+    { "from": "a_decide", "to": "r_decided", "label": "ApprovalDecided" }
+  ]
+}

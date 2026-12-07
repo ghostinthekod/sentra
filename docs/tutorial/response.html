@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Response module · Sentra developer tutorial</title>
+<style>
+  /* Layout: a sticky rail (contents + document facts) beside one reading column; diagrams take the full column width. */
+  :root {
+    --paper: #f5f6f8; --surface: #ffffff; --ink: #131722; --muted: #5a6474;
+    --rule: #e1e5eb; --rule-strong: #c5ccd6; --tint: #eaeef5; --dot: #d3d9e2;
+    --accent: #2f5bea; --accent-soft: #e4ebff;
+    --ok: #1f8a4c; --warn: #b7791f; --off: #6b7280;
+    --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+      --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+      --accent: #8aa6ff; --accent-soft: #1c2742;
+      --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+    --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+    --accent: #8aa6ff; --accent-soft: #1c2742;
+    --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 var(--font-body); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  .page { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 64px; max-width: 1260px; margin: 0 auto; padding: 0 32px; }
+
+  /* Rail */
+  .rail { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 44px 0 32px; display: flex; flex-direction: column; gap: 32px; }
+  .brand { font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+  .brand b { color: var(--accent); font-weight: 600; }
+  .up { font-size: 14px; text-decoration: none; }
+  .up:hover { text-decoration: underline; }
+  .toc { display: flex; flex-direction: column; }
+  .toc a { padding: 7px 0 7px 16px; border-left: 2px solid var(--rule); color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .toc a:hover { color: var(--ink); }
+  .toc a.active { color: var(--ink); border-left-color: var(--accent); font-weight: 600; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; font-size: 13.5px; align-items: baseline; }
+  .facts dt { font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .facts dd { margin: 0; }
+  .status { display: inline-block; padding: 2px 10px; border-radius: 999px; font: 600 11.5px var(--font-mono); letter-spacing: 0.04em;
+            color: var(--warn); border: 1px solid currentColor; }
+  .status[data-status="accepted"] { color: var(--ok); }
+  .status[data-status="superseded"] { color: var(--off); }
+
+  /* Reading column */
+  main { min-width: 0; padding: 60px 0 140px; counter-reset: section; }
+  .eyebrow { margin: 0; font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+  h1 { margin: 12px 0 22px; font: 650 clamp(2.1rem, 4.2vw, 3rem)/1.08 var(--font-display); letter-spacing: -0.025em; text-wrap: balance; }
+  .lead { margin: 0; max-width: 60ch; font-size: 1.22rem; line-height: 1.55; color: var(--ink); }
+  h2 { counter-increment: section; display: flex; align-items: baseline; gap: 16px; margin: 80px 0 18px; padding-top: 28px; border-top: 1px solid var(--rule);
+       font: 650 1.5rem/1.25 var(--font-display); letter-spacing: -0.012em; text-wrap: balance; scroll-margin-top: 12px; }
+  h2::before { content: counter(section, decimal-leading-zero); font: 500 13px var(--font-mono); letter-spacing: 0.06em; color: var(--accent); }
+  h3 { margin: 30px 0 8px; font: 600 1.02rem/1.4 var(--font-body); }
+  p, ul, ol { max-width: 68ch; }
+  p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 5px 0; }
+  li::marker { color: var(--accent); }
+  code { font: 0.87em var(--font-mono); background: var(--tint); padding: 2px 6px; border-radius: 5px; }
+  .note { max-width: 68ch; margin: 18px 0; padding: 14px 18px; border-radius: 12px; background: var(--accent-soft); font-size: 15px; }
+
+  .table { margin: 18px 0; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+  th { padding: 11px 16px; text-align: left; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+       background: var(--tint); border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 13px 16px; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { font-weight: 600; }
+
+  /* Cards linking to component pages */
+  .parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 18px 0; }
+  .parts a { display: block; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+  .parts a:hover { border-color: var(--accent); }
+  .parts b { display: block; margin-bottom: 4px; }
+  .parts span { font-size: 14px; color: var(--muted); line-height: 1.45; display: block; }
+
+  /* Diagram viewer */
+  figure.diagram { margin: 26px 0 10px; }
+  .diagram-view { position: relative; height: var(--frame-height, clamp(380px, 62vh, 640px)); border: 1px solid var(--rule); border-radius: 14px;
+                  background-color: var(--surface); background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 22px 22px;
+                  overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+  .diagram-view.dragging { cursor: grabbing; }
+  .diagram-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .diagram-stage svg { display: block; max-width: none !important; }
+  .diagram-stage a { cursor: pointer; }
+  .diagram-tools { position: absolute; right: 14px; bottom: 14px; z-index: 2; display: flex; gap: 2px; padding: 4px;
+                   background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 11px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); }
+  .diagram-tools button { min-width: 34px; height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink);
+                          font: 500 13px var(--font-body); cursor: pointer; }
+  .diagram-tools button:hover { background: var(--tint); }
+  .diagram-hint { position: absolute; left: 16px; bottom: 18px; font: 11px var(--font-mono); color: var(--muted); pointer-events: none; }
+  figure.picture { margin: 22px 0; padding: 18px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); }
+  figure.picture svg { display: block; width: 100%; height: auto; max-width: 940px; margin: 0 auto; font-family: var(--font-sans, system-ui, sans-serif); }
+  figure.picture figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram.is-full::before { content: ""; position: fixed; inset: 0; z-index: 40; background: rgb(8 10 14 / 0.55); }
+  figure.diagram.is-full .diagram-view { position: fixed; inset: 20px; height: auto; z-index: 41; box-shadow: 0 30px 80px rgb(0 0 0 / 0.4); }
+  .diagram-error { padding: 18px 20px; border: 1px dashed var(--rule-strong); border-radius: 12px; color: var(--warn); font: 13px/1.5 var(--font-mono); white-space: pre-wrap; }
+
+
+  /* Tutorial additions: chapter list, code blocks, file trees, pager. */
+  .rail { gap: 26px; }
+  .chapters { display: flex; flex-direction: column; gap: 2px; }
+  .chapters a { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .chapters a i { font: 500 11px var(--font-mono); font-style: normal; color: var(--muted); min-width: 16px; }
+  .chapters a:hover { color: var(--ink); background: var(--tint); }
+  .chapters a.current { color: var(--ink); background: var(--accent-soft); font-weight: 600; }
+  .chapters a.current i { color: var(--accent); }
+  .rail-label { margin: 0 0 8px; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .toc a { padding: 5px 0 5px 14px; font-size: 13.5px; }
+  pre { max-width: 100%; margin: 16px 0; padding: 16px 18px; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); font: 13.5px/1.6 var(--font-mono); }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  pre .dim { color: var(--muted); }
+  pre.lang { position: relative; padding-top: 30px; }
+  .lang-label { position: absolute; top: 8px; right: 12px; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 16px 0; }
+  .compare > pre { margin: 0; }
+  @media (max-width: 1600px) { .compare { grid-template-columns: minmax(0, 1fr); } }
+  td code, th code { white-space: nowrap; }
+  td.wrap code { white-space: normal; }
+  .steps { counter-reset: step; list-style: none; padding-left: 0; max-width: 72ch; }
+  .steps > li { counter-increment: step; position: relative; margin: 0 0 16px; padding-left: 44px; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 600 13px/28px var(--font-mono); text-align: center; }
+  .where { font: 12.5px var(--font-mono); color: var(--muted); display: block; margin-top: 3px; }
+  .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 90px; padding-top: 28px; border-top: 1px solid var(--rule); }
+  .pager a { display: block; padding: 14px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 600; }
+  .pager a:hover { border-color: var(--accent); }
+  .pager a.next { text-align: right; }
+  .pager small { display: block; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  @media (max-width: 920px) { .onpage { display: none; } }
+
+  @media (max-width: 920px) {
+    .page { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 20px; }
+    .rail { position: static; height: auto; overflow: visible; padding: 28px 0 0; gap: 20px; }
+    .toc { display: none; }
+    main { padding-top: 36px; }
+    .diagram-hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<aside class="rail">
+  <a class="brand" href="index.html"><b>Sentra</b> / developer tutorial</a>
+  <nav class="chapters" aria-label="Chapters">
+    <a href="index.html"><i>1</i>Start here</a>
+    <a href="solution-layout.html"><i>2</i>The solution layout</a>
+    <a href="follow-an-alert.html"><i>3</i>Follow an alert</a>
+    <a href="process.html"><i>4</i>The system as a process</a>
+    <a href="simulator.html"><i>5</i>The simulator and outside systems</a>
+    <a href="ingestion.html"><i>6</i>Ingestion module</a>
+    <a href="incidents.html"><i>7</i>Incidents module</a>
+    <a href="response.html" class="current" aria-current="page"><i>8</i>Response module</a>
+    <a href="analyst.html"><i>9</i>Analyst module and the web app</a>
+    <a href="web-app.html"><i>10</i>The web app</a>
+    <a href="messaging.html"><i>11</i>How modules communicate</a>
+    <a href="database.html"><i>12</i>The database</a>
+    <a href="hosts.html"><i>13</i>Hosts, scaling and the modular monolith</a>
+    <a href="working-here.html"><i>14</i>Working in the code base</a>
+  </nav>
+  <div class="onpage">
+    <p class="rail-label">On this page</p>
+    <nav class="toc" aria-label="On this page"></nav>
+  </div>
+</aside>
+
+<main>
+<p class="eyebrow">Chapter 8 of 14</p>
+<h1>Response module</h1>
+<p class="lead">The Response module runs as the Response Worker, another worker host: Kafka brings its work, and its HTTP port serves only an operator's dead letters and a cluster's health probes. It answers a malicious incident with a response action, lets the tenant's guardrail policy decide whether that action may run, waits for an analyst when the policy says so, carries approved actions out, and records every step in the audit log. It is where a mistake would change a customer's environment, so its rules are the strictest.</p>
+
+<h2>The projects</h2>
+<div class="table"><table>
+  <thead><tr><th>Project</th><th>Key files</th></tr></thead>
+  <tbody>
+    <tr><td><code>Sentra.Response.Domain</code></td><td class="wrap"><code>ResponseAction.cs</code> (the aggregate), <code>GuardrailPolicy.cs</code>, <code>GuardrailRule.cs</code>, <code>GuardrailDecision.cs</code>, <code>ResponseActionEvents.cs</code>, <code>AuditEntry.cs</code>, <code>ApprovalResult.cs</code>, <code>ExecutionResult.cs</code></td></tr>
+    <tr><td><code>Sentra.Response.Application</code></td><td class="wrap">Four handlers (<code>RequestResponseActionHandler</code>, <code>ApprovalDecidedHandler</code>, <code>ExpireResponseActionHandler</code>, <code>ExecuteResponseActionHandler</code>), two commands to itself (<code>ExpireResponseAction</code>, <code>ExecuteResponseAction</code>), <code>ResponseActionTransitions.cs</code>, <code>CommandsForThisModule.cs</code>, <code>AuditTranslation.cs</code>, <code>ContractTranslation.cs</code>, the ports</td></tr>
+    <tr><td><code>Sentra.Response.Infrastructure</code></td><td class="wrap"><code>Persistence/</code> (DbContext, repositories, <code>AuditLog</code>, unit of work, migrations), <code>Messaging/ResponseMessaging.cs</code>, <code>Execution/SimulatedExecutor.cs</code></td></tr>
+    <tr><td><code>Sentra.Response.Host</code></td><td class="wrap"><code>Program.cs</code>, <code>ResponseWorker.cs</code></td></tr>
+  </tbody>
+</table></div>
+
+<h2>The life of a response action</h2>
+<figure class="diagram" data-d2="diagrams/response-lifecycle.d2">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-d2-version="v0.9.0" preserveAspectRatio="xMinYMin meet" viewBox="0 0 867 944"><svg class="d2-898250549 d2-svg" width="867" height="944" viewBox="45 -19 867 944"><style type="text/css"><![CDATA[
+.d2-898250549 .text-bold {
+	font-family: "d2-898250549-font-bold";
+}
+@font-face {
+	font-family: d2-898250549-font-bold;
+	src: url("data:application/font-woff;base64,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");
+}
+.d2-898250549 .text-italic {
+	font-family: "d2-898250549-font-italic";
+}
+@font-face {
+	font-family: d2-898250549-font-italic;
+	src: url("data:application/font-woff;base64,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");
+}]]></style><style type="text/css"><![CDATA[.shape {
+  shape-rendering: geometricPrecision;
+  stroke-linejoin: round;
+}
+.connection {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.blend {
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+}
+
+		.d2-898250549 .fill-N1{fill:#0A0F25;}
+		.d2-898250549 .fill-N2{fill:#676C7E;}
+		.d2-898250549 .fill-N7{fill:#FFFFFF;}
+		.d2-898250549 .fill-B1{fill:#0D32B2;}
+		.d2-898250549 .fill-B6{fill:#F7F8FE;}
+		.d2-898250549 .stroke-B1{stroke:#0D32B2;}
+		.d2-898250549 .stroke-B2{stroke:#0D32B2;}.appendix text.text{fill:#0A0F25}.md{--color-fg-default:#0A0F25;--color-fg-muted:#676C7E;--color-fg-subtle:#9499AB;--color-canvas-default:#FFFFFF;--color-canvas-subtle:#EEF1F8;--color-border-default:#0D32B2;--color-border-muted:#0D32B2;--color-neutral-muted:#EEF1F8;--color-accent-fg:#0D32B2;--color-accent-emphasis:#0D32B2;--color-attention-subtle:#676C7E;--color-danger-fg:red;}.light-code{display: block}.dark-code{display: none}@media screen and (prefers-color-scheme:dark){
+		.d2-898250549 .fill-N1{fill:#CDD6F4;}
+		.d2-898250549 .fill-N2{fill:#BAC2DE;}
+		.d2-898250549 .fill-N7{fill:#1E1E2E;}
+		.d2-898250549 .fill-B1{fill:#CBA6f7;}
+		.d2-898250549 .fill-B6{fill:#313244;}
+		.d2-898250549 .stroke-B1{stroke:#CBA6f7;}
+		.d2-898250549 .stroke-B2{stroke:#CBA6f7;}.appendix text.text{fill:#CDD6F4}.md{--color-fg-default:#CDD6F4;--color-fg-muted:#BAC2DE;--color-fg-subtle:#A6ADC8;--color-canvas-default:#1E1E2E;--color-canvas-subtle:#313244;--color-border-default:#CBA6f7;--color-border-muted:#CBA6f7;--color-neutral-muted:#313244;--color-accent-fg:#CBA6f7;--color-accent-emphasis:#CBA6f7;--color-attention-subtle:#BAC2DE;--color-danger-fg:red;}.light-code{display: none}.dark-code{display: block}}]]></style><g class="cmVxdWVzdA=="><g class="shape" ><ellipse rx="193" ry="64.5" cx="517" cy="76.5" class="shape stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="517" y="74" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="517" dy="0">RequestResponseAction</tspan><tspan x="517" dy="18.5">ResponseAction.Request(policy)</tspan></text></g><g class="YXdhaXRpbmc="><g class="shape" ><rect x="430" y="312" width="174" height="66" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="517" y="350.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">AwaitingApproval</text></g><g class="YXBwcm92ZWQ="><g class="shape" ><rect x="200" y="575" width="120" height="66" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="260" y="613.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Approved</text></g><g class="YmxvY2tlZA=="><g class="shape" ><rect x="699" y="575" width="101" height="66" class=" stroke-B2 fill-B6" style="stroke-width:2;stroke-dasharray:8.000000,7.892511;" /></g><text x="749.5" y="613.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Blocked</text></g><g class="ZXhwaXJlZA=="><g class="shape" ><rect x="465" y="575" width="99" height="66" class=" stroke-B2 fill-B6" style="stroke-width:2;stroke-dasharray:8.000000,7.892511;" /></g><text x="514.5" y="613.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Expired</text></g><g class="ZXhlY3V0ZWQ="><g class="shape" ><rect x="136" y="828" width="110" height="66" class=" stroke-B2 fill-B6" style="stroke-width:2;stroke-dasharray:8.000000,7.892511;" /></g><text x="191" y="866.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Executed</text></g><g class="ZmFpbGVk"><g class="shape" ><rect x="301" y="828" width="88" height="66" class=" stroke-B2 fill-B6" style="stroke-width:2;stroke-dasharray:8.000000,7.892511;" /></g><text x="345" y="866.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Failed</text></g><g class="KHJlcXVlc3QgLSZndDsgYXBwcm92ZWQpWzBd"><marker id="mk-d2-898250549-3488378134" markerWidth="10" markerHeight="12" refX="7" refY="6" viewBox="0 0 10 12" orient="auto" markerUnits="userSpaceOnUse"> <polygon points="0,0 10,6 0,12" class="connection fill-B1" stroke-width="2" /> </marker><path d="M 421 134 L 421 171 S 421 181 411 181 L 210.25 181 S 200.25 181 200.25 191 L 200.25 525 S 200.25 535 210.25 535 L 230 535 S 240 535 240 545 L 240 571" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-898250549-3488378134)" mask="url(#d2-898250549)" /><text x="200" y="269" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">policy rule: Approve</text></g><g class="KHJlcXVlc3QgLSZndDsgYXdhaXRpbmcpWzBd"><path d="M 517.988304 142.999966 L 517.023391 308.000068" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-898250549-3488378134)" mask="url(#d2-898250549)" /><text x="517.5" y="232" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">policy rule: HoldForApproval</text></g><g class="KHJlcXVlc3QgLSZndDsgYmxvY2tlZClbMF0="><path d="M 614 134 L 614 171 S 614 181 624 181 L 810.25 181 S 820.25 181 820.25 191 L 820.25 525 S 820.25 535 810.25 535 L 777.083008 535 S 767.083008 535 767.083008 545 L 767.083008 571" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-898250549-3488378134)" mask="url(#d2-898250549)" /><text x="820" y="274" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px"><tspan x="820" dy="0">policy rule: Block,</tspan><tspan x="820" dy="18.5">or protected entity</tspan></text></g><g class="KGF3YWl0aW5nIC0mZ3Q7IGFwcHJvdmVkKVswXQ=="><path d="M 474 380 L 474 525 S 474 535 464 535 L 290 535 S 280 535 280 545 L 280 571" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-898250549-3488378134)" mask="url(#d2-898250549)" /><text x="435.5" y="541" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">ApprovalDecided: approved</text></g><g class="KGF3YWl0aW5nIC0mZ3Q7IGJsb2NrZWQpWzBd"><path d="M 561 380 L 561 525 S 561 535 571 535 L 723.416016 535 S 733.416016 535 733.416016 545 L 733.416016 571" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-898250549-3488378134)" mask="url(#d2-898250549)" /><text x="589" y="541" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">ApprovalDecided: rejected</text></g><g class="KGF3YWl0aW5nIC0mZ3Q7IGV4cGlyZWQpWzBd"><path d="M 515.25 380 L 515.25 571" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-898250549-3488378134)" mask="url(#d2-898250549)" /><text x="515" y="474" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px"><tspan x="515" dy="0">ExpireResponseAction</tspan><tspan x="515" dy="18.5">at the approval deadline</tspan></text></g><g class="KGFwcHJvdmVkIC0mZ3Q7IGV4ZWN1dGVkKVswXQ=="><path d="M 240 643 L 240 671 S 240 681 230 681 L 201.75 681 S 191.75 681 191.75 691 L 191.75 824" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-898250549-3488378134)" mask="url(#d2-898250549)" /><text x="191.5" y="708" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px"><tspan x="191.5" dy="0">ExecuteResponseAction:</tspan><tspan x="191.5" dy="18.5">executor carried it out</tspan></text></g><g class="KGFwcHJvdmVkIC0mZ3Q7IGFwcHJvdmVkKVswXQ=="><path d="M 198 597 L 145 597 S 135 597 135 607 L 135 609 S 135 619 145 619 L 196 619" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-898250549-3488378134)" mask="url(#d2-898250549)" /><text x="135.5" y="606" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px"><tspan x="135.5" dy="0">attempt failed,</tspan><tspan x="135.5" dy="18.5">retry after a pause</tspan></text></g><g class="KGFwcHJvdmVkIC0mZ3Q7IGZhaWxlZClbMF0="><path d="M 280 643 L 280 671 S 280 681 290 681 L 335.75 681 S 345.75 681 345.75 691 L 345.75 824" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-898250549-3488378134)" mask="url(#d2-898250549)" /><text x="345.5" y="707" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">third attempt failed</text></g><mask id="d2-898250549" maskUnits="userSpaceOnUse" x="45" y="-19" width="867" height="944">
+<rect x="45" y="-19" width="867" height="944" fill="white"></rect>
+<rect x="133" y="253" width="134" height="21" fill="black"></rect>
+<rect x="422" y="216" width="191" height="21" fill="black"></rect>
+<rect x="756" y="258" width="128" height="37" fill="black"></rect>
+<rect x="342" y="525" width="187" height="21" fill="black"></rect>
+<rect x="500" y="525" width="178" height="21" fill="black"></rect>
+<rect x="432" y="458" width="166" height="37" fill="black"></rect>
+<rect x="110" y="692" width="163" height="37" fill="black"></rect>
+<rect x="73" y="590" width="125" height="37" fill="black"></rect>
+<rect x="279" y="691" width="133" height="21" fill="black"></rect>
+</mask></svg></svg>
+<figcaption>Figure 1. The states of <code>ResponseAction</code> (<code>ResponseActionStatus</code>). Dashed states are final.</figcaption>
+</figure>
+<div class="table"><table>
+  <thead><tr><th>Method on ResponseAction</th><th>Called by</th><th>Rule</th><th>Domain event</th></tr></thead>
+  <tbody>
+    <tr><td><code>Request(...)</code></td><td><code>RequestResponseActionHandler</code></td><td>A device is answered with isolate-device, a user with disable-user. The policy's decision sets the first status. A held action gets an <code>ApprovalDeadline</code>.</td><td><code>ResponseActionApproved</code>, <code>Blocked</code> or <code>Held</code></td></tr>
+    <tr><td><code>Approve(analyst, at)</code><br><code>Reject(analyst, at)</code></td><td><code>ApprovalDecidedHandler</code></td><td>Only an action that awaits approval moves, and only once.</td><td><code>ResponseActionApproved</code> or <code>Blocked</code>, with the analyst</td></tr>
+    <tr><td><code>Expire(at)</code></td><td><code>ExpireResponseActionHandler</code></td><td>Same guard: of decision and timeout, the first stands.</td><td><code>ResponseActionExpired</code></td></tr>
+    <tr><td><code>RecordExecution(at)</code></td><td><code>ExecuteResponseActionHandler</code></td><td>Only an approved action can be executed.</td><td><code>ResponseActionExecuted</code></td></tr>
+    <tr><td><code>RecordFailedAttempt(reason, at)</code></td><td><code>ExecuteResponseActionHandler</code></td><td>Counts attempts. After the third (<code>MaxExecutionAttempts</code>) the action is Failed.</td><td><code>ExecutionAttemptFailed</code>, and <code>ResponseActionFailed</code> at the end</td></tr>
+  </tbody>
+</table></div>
+<p>Each of these returns an enum (<code>ApprovalResult</code>, <code>ExecutionResult</code>) that says what happened. A decision that arrives after the action expired returns <code>NotAwaitingApproval</code>: the handler logs it and commits nothing. That is not an error.</p>
+
+<h2>The guardrail policy</h2>
+<p><code>GuardrailPolicy</code> is a second aggregate, one per tenant. It holds:</p>
+<ul>
+  <li>a rule for each kind of action, <code>IsolateDevice</code> and <code>DisableUser</code>, each one of <code>Approve</code>, <code>Block</code> or <code>HoldForApproval</code>;</li>
+  <li>the <b>protected entities</b>: users and devices no response action may target;</li>
+  <li>the <b>approval time limit</b>, one hour by default.</li>
+</ul>
+<p><code>policy.Decide(kind, target)</code> checks protected entities first (always Blocked), then the rule for the kind. It returns a <code>GuardrailDecision</code>: the outcome and a reason in words, which travels in the messages and the audit log.</p>
+<p>A tenant with no policy row gets <code>GuardrailPolicy.HoldEverything</code>: nothing runs without a human. There is no endpoint to manage policies yet; rows in <code>response.guardrail_policies</code> are put there by tests or by hand.</p>
+
+<h2>One commit for everything</h2>
+<p>Every handler ends with the same call, <code>transitions.CommitAsync(action, ct)</code>. <code>ResponseActionTransitions</code> is short and worth reading in full:</p>
+<pre><code>foreach (var entry in action.ToAuditEntries())
+{
+    auditLog.Add(entry);
+}
+
+await unitOfWork.CommitAsync([.. action.ToMessagesForOtherModules(), .. action.ToCommandsForThisModule()], ct);</code></pre>
+<p>From the action's domain events it derives three things and stores them in one transaction with the action itself:</p>
+<div class="table"><table>
+  <thead><tr><th>Derived by</th><th>What</th><th>Example</th></tr></thead>
+  <tbody>
+    <tr><td><code>AuditTranslation</code></td><td>An <code>AuditEntry</code> per event: step, actor, detail, time.</td><td>step "approved", actor "analyst dana", detail "Approved by analyst dana."</td></tr>
+    <tr><td><code>ContractTranslation</code></td><td>The message for other modules.</td><td><code>ResponseActionApproved</code> to <code>sentra.responses</code></td></tr>
+    <tr><td><code>CommandsForThisModule</code></td><td>What this module must do next.</td><td><code>ExecuteResponseAction</code> now; <code>ExpireResponseAction</code> at the deadline; <code>ExecuteResponseAction</code> again after a pause</td></tr>
+  </tbody>
+</table></div>
+<p>So a state change, its audit entry, its announcement and its follow-up either all happen or none do (ADR 0017). The audit log cannot miss a step, because it is written from the same events that caused the step.</p>
+
+<h2>Approval and its time limit</h2>
+<p>There is no saga and no background timer (ADR 0015 replaced the saga of ADR 0005). A held action is just a row with status <code>AwaitingApproval</code> and two messages racing towards it:</p>
+<ul>
+  <li><code>ExpireResponseAction</code>, a command the worker sent to itself when it held the action, scheduled for the approval deadline.</li>
+  <li><code>ApprovalDecided</code>, from the Analyst API, if an analyst decides in time.</li>
+</ul>
+<p>Whichever handler runs first moves the action; the aggregate's guard makes the second a no-op. If both run at the same instant on two replicas, the <code>version</code> concurrency token refuses the second save, the message is retried, and it then sees the winner's state.</p>
+
+<h2>Execution</h2>
+<p>An approval is committed together with <code>ExecuteResponseAction</code> to the durable local queue. The command is sent from the transaction that approves, not on reading <code>ResponseActionApproved</code> back from the topic, so replaying the topic can never repeat a real action.</p>
+<p><code>ExecuteResponseActionHandler</code> asks the port <code>IResponseActionExecutor</code> and records the answer:</p>
+<ul>
+  <li><b>Carried out</b>: the action is Executed.</li>
+  <li><b>Failed, attempts left</b>: the attempt is audited and the command is sent again after a pause that grows with each attempt (2 seconds, then 4).</li>
+  <li><b>Failed for the third time</b>: the action is Failed, with what the executor said last.</li>
+</ul>
+<p>The executor may be asked twice for one action (the command can be delivered again after a crash), so it must act once. The only executor today, <code>SimulatedExecutor</code>, stands in for a tenant's environment: it inserts a row into <code>response.simulated_executions</code> with <code>on conflict (action_id) do nothing</code>. A real executor would call the tenant's device management or identity provider with the action id as an idempotency key.</p>
+
+<h2>Messages in and out</h2>
+<div class="table"><table>
+  <thead><tr><th>Direction</th><th>Message</th><th>Where</th><th>From or to</th></tr></thead>
+  <tbody>
+    <tr><td>In</td><td><code>RequestResponseAction</code></td><td><code>sentra.responses</code></td><td>From the Pipeline Worker.</td></tr>
+    <tr><td>In</td><td><code>ApprovalDecided</code></td><td><code>sentra.responses</code></td><td>From the Analyst API.</td></tr>
+    <tr><td>To itself</td><td><code>ExpireResponseAction</code>, <code>ExecuteResponseAction</code></td><td>Durable local queue</td><td>Scheduled or immediate.</td></tr>
+    <tr><td>Out</td><td><code>ResponseActionHeld</code>, <code>ResponseActionExpired</code></td><td><code>sentra.responses</code></td><td>Handled by the Analyst API.</td></tr>
+    <tr><td>Out</td><td><code>ResponseActionApproved</code>, <code>Blocked</code>, <code>Executed</code>, <code>Failed</code></td><td><code>sentra.responses</code></td><td>Facts on the topic; no handler reads them yet.</td></tr>
+  </tbody>
+</table></div>
+<div class="note">The worker publishes to the topic it also listens to, so it receives its own announcements. It has no handler for them and passes them over. The same is true for the Analyst API.</div>
+
+<h2>One action per incident</h2>
+<p>An incident is answered once. <code>RequestResponseActionHandler</code> first asks <code>actions.ExistsForAsync(tenant, incident)</code> and returns if so. Underneath, the unique index <code>ux_response_actions_tenant_id_incident_id</code> refuses a second action when two replicas handle two requests at once; the retry policy runs the loser again, and it then finds the first action.</p>
+<nav class="pager" aria-label="Previous and next chapter"><a class="prev" href="incidents.html"><small>Previous</small>Incidents module</a><a class="next" href="analyst.html"><small>Next</small>Analyst module and the web app</a></nav>
+</main>
+</div>
+
+<script type="module">
+  // Contents: one link per section heading, with the section in view highlighted.
+  const toc = document.querySelector('.toc');
+  const links = new Map();
+  for (const h of document.querySelectorAll('main h2')) {
+    h.id ||= h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.textContent = h.textContent;
+    toc.append(a);
+    links.set(h, a);
+  }
+  const spy = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      for (const a of links.values()) a.classList.remove('active');
+      links.get(e.target).classList.add('active');
+    }
+  }, { rootMargin: '0px 0px -75% 0px' });
+  for (const h of links.keys()) spy.observe(h);
+
+  for (const figure of document.querySelectorAll('figure.diagram')) {
+    const svg = figure.querySelector('svg');
+    if (svg) mountViewer(figure, svg);
+  }
+
+  // Wraps an SVG in a viewer: pan (drag, arrow keys), zoom (wheel, pinch, buttons, + and -), fit (0, double-click), expand (f, Esc).
+  // A click without dragging goes through to the diagram, so linked shapes open their page.
+  function mountViewer(figure, svg) {
+    const box = svg.viewBox && svg.viewBox.baseVal;
+    const w = box && box.width ? box.width : svg.getBoundingClientRect().width;
+    const h = box && box.height ? box.height : svg.getBoundingClientRect().height;
+    svg.removeAttribute('style');
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+
+    const view = document.createElement('div');
+    view.className = 'diagram-view';
+    view.tabIndex = 0;
+    view.setAttribute('role', 'group');
+    view.setAttribute('aria-label', 'Diagram. Drag to pan, scroll to zoom, plus and minus to zoom, zero to fit, F to expand.');
+    const stage = document.createElement('div');
+    stage.className = 'diagram-stage';
+    svg.replaceWith(view);
+    stage.append(svg);
+
+    const tools = document.createElement('div');
+    tools.className = 'diagram-tools';
+    const button = (label, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.title = title; b.setAttribute('aria-label', title);
+      b.addEventListener('click', fn);
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('dblclick', e => e.stopPropagation());
+      tools.append(b);
+      return b;
+    };
+    const hint = document.createElement('div');
+    hint.className = 'diagram-hint';
+    hint.textContent = svg.querySelector('a') ? 'click a part to open it · drag to pan · scroll to zoom' : 'drag to pan · scroll to zoom';
+    view.append(stage, tools, hint);
+    // The frame takes the diagram's shape, so a tall diagram is not shrunk into a short box.
+    const ideal = h * Math.min(1, (view.clientWidth - 48) / w) + 110;
+    view.style.setProperty('--frame-height', Math.round(Math.min(Math.max(ideal, 340), 1200)) + 'px');
+
+    const MIN = 0.1, MAX = 8;
+    let scale = 1, x = 0, y = 0;
+    const apply = () => { stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
+    const zoomAt = (cx, cy, factor) => {
+      const next = Math.min(MAX, Math.max(MIN, scale * factor));
+      x = cx - (cx - x) * (next / scale);
+      y = cy - (cy - y) * (next / scale);
+      scale = next;
+      apply();
+    };
+    const centre = () => [view.clientWidth / 2, view.clientHeight / 2];
+    const fit = () => {
+      scale = Math.min(view.clientWidth / w, view.clientHeight / h, 1.5) * 0.92;
+      x = (view.clientWidth - w * scale) / 2;
+      y = (view.clientHeight - h * scale) / 2;
+      apply();
+    };
+    const setFull = on => {
+      figure.classList.toggle('is-full', on);
+      full.textContent = on ? 'Close' : 'Expand';
+      document.documentElement.style.overflow = on ? 'hidden' : '';
+      if (on) view.focus();
+    };
+
+    button('−', 'Zoom out', () => zoomAt(...centre(), 0.8));
+    button('+', 'Zoom in', () => zoomAt(...centre(), 1.25));
+    button('Fit', 'Fit to view', fit);
+    const full = button('Expand', 'Expand to full window', () => setFull(!figure.classList.contains('is-full')));
+
+    view.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = view.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
+
+    const pointers = new Map();
+    let pinch = 0, start = [0, 0], moved = false;
+    view.addEventListener('pointerdown', e => {
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      start = [e.clientX, e.clientY];
+      moved = false;
+    });
+    view.addEventListener('pointermove', e => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      if (!moved && pointers.size === 1 && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) return;
+      if (!moved) { moved = true; view.setPointerCapture(e.pointerId); view.classList.add('dragging'); }
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pointers.size === 1) {
+        x += e.clientX - prev[0]; y += e.clientY - prev[1]; apply();
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const r = view.getBoundingClientRect();
+        if (pinch) zoomAt((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top, dist / pinch);
+        pinch = dist;
+      }
+    });
+    const release = e => {
+      pointers.delete(e.pointerId);
+      pinch = 0;
+      if (!pointers.size) view.classList.remove('dragging');
+    };
+    view.addEventListener('pointerup', release);
+    view.addEventListener('pointercancel', release);
+    view.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
+    view.addEventListener('dblclick', e => { if (!e.target.closest('a')) fit(); });
+
+    view.addEventListener('keydown', e => {
+      const step = 60;
+      const keys = {
+        '+': () => zoomAt(...centre(), 1.25), '=': () => zoomAt(...centre(), 1.25),
+        '-': () => zoomAt(...centre(), 0.8), '0': fit,
+        f: () => setFull(!figure.classList.contains('is-full')),
+        Escape: () => setFull(false),
+        ArrowLeft: () => { x += step; apply(); }, ArrowRight: () => { x -= step; apply(); },
+        ArrowUp: () => { y += step; apply(); }, ArrowDown: () => { y -= step; apply(); },
+      };
+      if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+    });
+
+    new ResizeObserver(fit).observe(view);
+    fit();
+  }
+</script>
+</body>
+</html>

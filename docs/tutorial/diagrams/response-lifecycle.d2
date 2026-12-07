@@ -1,0 +1,18 @@
+direction: down
+request: "RequestResponseAction\nResponseAction.Request(policy)" {shape: oval}
+awaiting: AwaitingApproval
+approved: Approved
+blocked: Blocked {style.stroke-dash: 4}
+expired: Expired {style.stroke-dash: 4}
+executed: Executed {style.stroke-dash: 4}
+failed: Failed {style.stroke-dash: 4}
+
+request -> approved: "policy rule: Approve"
+request -> awaiting: "policy rule: HoldForApproval"
+request -> blocked: "policy rule: Block,\nor protected entity"
+awaiting -> approved: "ApprovalDecided: approved"
+awaiting -> blocked: "ApprovalDecided: rejected"
+awaiting -> expired: "ExpireResponseAction\nat the approval deadline"
+approved -> executed: "ExecuteResponseAction:\nexecutor carried it out"
+approved -> approved: "attempt failed,\nretry after a pause"
+approved -> failed: "third attempt failed"

@@ -1,0 +1,19 @@
+direction: down
+classes: {
+  external: {style.stroke-dash: 4}
+}
+handler: TriageIncidentHandler
+fallback: "FallbackTriageEngine\ntime limit, confidence threshold"
+agent: "AgentTriageEngine\nprompt, structured answer"
+rules: "RuleBasedTriageEngine\nmost severe alert decides"
+model: "IChatClient\nClaude or Ollama" {class: external}
+signins: "SignInLookup\nincidents.sign_ins" {shape: cylinder}
+past: "PastIncidentLookup\nincidents.incidents" {shape: cylinder}
+
+handler -> fallback: "Engine = Agent"
+handler -> rules: "Engine = Rules" {style.stroke-dash: 4}
+fallback -> agent: first
+fallback -> rules: "agent failed\nor too slow"
+agent -> model
+agent -> signins: "lookup"
+agent -> past: "lookup"

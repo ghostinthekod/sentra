@@ -1,0 +1,17 @@
+shape: sequence_diagram
+handler: Handler
+db: PostgreSQL
+wolverine: Wolverine (sender)
+kafka: Kafka topic
+consumer: Wolverine (receiver)
+target: Handler there
+
+handler -> db: change rows
+handler -> db: store message
+handler -> db: commit both
+wolverine -> kafka: publish with key
+wolverine -> db: delete sent
+kafka -> consumer: deliver in order
+consumer -> consumer: "inbox: seen? skip"
+consumer -> target: Handle
+target -> consumer: "throws: retry,\nthen dead letter"

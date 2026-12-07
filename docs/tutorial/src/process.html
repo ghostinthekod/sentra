@@ -1,0 +1,52 @@
+<!--
+title: The system as a process
+order: 3.2
+summary: Three swimlane (BPMN) diagrams: who does what, in which order, from alert to verdict, escalation and response action.
+-->
+<p class="lead">The previous chapter followed one alert through the code. This one steps back and draws the same journey as business processes, one lane per participant, in the BPMN notation. Read a lane from left to right to see what that host or person does; follow a dashed arrow to see where work passes from one to another.</p>
+
+<h2>How to read the diagrams</h2>
+<div class="table"><table>
+  <thead><tr><th>Symbol</th><th>Means</th><th>In Sentra</th></tr></thead>
+  <tbody>
+    <tr><td>Lane</td><td>One participant. Grey lanes are outside Sentra.</td><td>A host (Ingestion API, Pipeline Worker, Response Worker, Analyst API), an analyst, an alert source, an executor.</td></tr>
+    <tr><td>Thin circle</td><td>Start event: the process begins.</td><td>Something outside starts it.</td></tr>
+    <tr><td>Circle with an envelope</td><td>Message start or catch: the process waits for a message.</td><td>A Kafka message arrives, or an HTTP request.</td></tr>
+    <tr><td>Thick circle</td><td>End event. With a filled envelope: it ends by sending a message.</td><td>The handler commits; the message leaves through the outbox.</td></tr>
+    <tr><td>Circle with a clock</td><td>Timer event: waits until a time.</td><td>A scheduled local message (<code>TriageIncident</code>, <code>ExpireResponseAction</code>, a retry).</td></tr>
+    <tr><td>Diamond</td><td>Gateway: exactly one outgoing path is taken.</td><td>An <code>if</code> in the aggregate or the handler.</td></tr>
+    <tr><td>Diamond with a pentagon</td><td>Event-based gateway: whichever event comes first wins.</td><td>An approval decision against the approval deadline.</td></tr>
+    <tr><td>Solid arrow</td><td>Sequence flow, inside one lane.</td><td>The next step in the same host.</td></tr>
+    <tr><td>Dashed arrow</td><td>Message flow, between lanes.</td><td>A Kafka topic, an HTTP call, a SignalR push. The label says which.</td></tr>
+  </tbody>
+</table></div>
+<div class="note"><b>Why a message between every host?</b> Each lane is a separate process that commits its own transaction. Nothing in one lane waits on another: a host finishes its step, puts a message in its outbox and is done. That is why every lane change in the diagrams is a dashed arrow and never a solid one. See <a href="messaging.html">How modules communicate</a>.</div>
+
+<h2>From alert to verdict</h2>
+<figure class="diagram" data-bpmn="diagrams/process-alert-to-verdict.bpmn.json">
+  <figcaption>Figure 1. An alert is received, grouped into an incident, and triaged. The three message ends on the right start the next two processes.</figcaption>
+</figure>
+<ul class="steps">
+  <li><b>Alert source.</b> Posts the alert and gets <code>202 Accepted</code> back as soon as Ingestion has stored it. It never waits for triage.</li>
+  <li><b>Ingestion API.</b> The only decision is whether it has seen this source alert id before. A repeat is answered with <code>200</code> and nothing more happens.</li>
+  <li><b>Pipeline Worker.</b> The <code>Incident</code> aggregate decides whether the alert joins an open incident or opens a new one. Either way the handler schedules <code>TriageIncident</code> a settle delay later, so a burst of alerts is triaged once. When the timer fires, a triage that a newer alert has replaced is skipped.</li>
+  <li><b>The verdict</b> picks the ending: benign closes the incident, suspicious hands it to an analyst, malicious asks for a response action.</li>
+</ul>
+
+<h2>An escalation</h2>
+<figure class="diagram" data-bpmn="diagrams/process-escalation.bpmn.json">
+  <figcaption>Figure 2. A suspicious incident is handed to an analyst, claimed, worked and closed.</figcaption>
+</figure>
+<p>The Analyst API is the only Sentra lane the analyst talks to. Their browser learns about the new escalation over SignalR, and every action they take is an HTTP request that the API turns into a method call on the <code>Escalation</code> aggregate. Two analysts claiming at once is settled by the aggregate's version column: the second commit fails, the use case reloads the escalation, and the second analyst is told it is claimed by another. Closing records the outcome (true or false positive) and publishes <code>EscalationClosed</code>. See <a href="analyst.html">Analyst module and the web app</a>.</p>
+
+<h2>A response action</h2>
+<figure class="diagram" data-bpmn="diagrams/process-response-action.bpmn.json">
+  <figcaption>Figure 3. A malicious verdict asks for a response action. The guardrail policy approves, blocks or holds it; a held action waits for an analyst or its deadline; an approved one is carried out with retries.</figcaption>
+</figure>
+<ul class="steps">
+  <li><b>Guardrail policy.</b> A protected entity blocks it. Otherwise the tenant's rule for that kind of action decides: approve (it goes straight to execution), block, or hold for approval.</li>
+  <li><b>Held.</b> Two things race: the analyst's approval decision, arriving from the Analyst API as <code>ApprovalDecided</code>, and the <code>ExpireResponseAction</code> message scheduled for the approval deadline. The <code>ResponseAction</code> aggregate accepts only the first; the loser finds the action no longer held and does nothing.</li>
+  <li><b>Execution.</b> <code>ExecuteResponseAction</code> asks the executor. A failure is retried after a pause until the attempts allowed run out, then the action is failed. The executor is asked to carry out each action id only once, so a retry after a lost reply is safe.</li>
+  <li><b>Audit log.</b> Not drawn: every step in the Response Worker lane adds an entry. See <a href="response.html">Response module</a>.</li>
+</ul>
+<p>Every message end in the Response Worker lane goes to <code>sentra.responses</code>, where the Analyst API keeps its view of the action up to date.</p>

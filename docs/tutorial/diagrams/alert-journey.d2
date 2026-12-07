@@ -1,0 +1,17 @@
+shape: sequence_diagram
+source: Alert source
+ingestion: Ingestion API
+alerts: sentra.alerts
+pipeline: Pipeline Worker
+incidents: sentra.incidents
+
+source -> ingestion: "POST /tenants/{tenantId}/alerts"
+ingestion -> ingestion: store alert + outbox
+ingestion -> source: 202 Accepted
+ingestion -> alerts: AlertReceived
+alerts -> pipeline: AlertReceived
+pipeline -> pipeline: open or extend the incident
+pipeline -> incidents: "IncidentOpened (first alert)"
+pipeline -> pipeline: "TriageIncident, after the settle delay"
+pipeline -> pipeline: triage gives a verdict
+pipeline -> incidents: IncidentTriaged

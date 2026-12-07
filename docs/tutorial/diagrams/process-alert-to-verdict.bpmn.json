@@ -1,0 +1,59 @@
+{
+  "lanes": [
+    { "id": "source", "label": "Alert source", "rows": 1, "external": true },
+    { "id": "ingestion", "label": "Ingestion API", "rows": 2 },
+    { "id": "pipeline", "label": "Pipeline\nWorker", "rows": 3 }
+  ],
+  "nodes": [
+    { "id": "s_start", "lane": "source", "col": 0, "type": "start", "label": "Alert to report" },
+    { "id": "s_post", "lane": "source", "col": 1, "type": "task", "label": "Post the alert" },
+    { "id": "s_end", "lane": "source", "col": 3, "type": "end", "label": "Receipt received" },
+
+    { "id": "i_start", "lane": "ingestion", "col": 1, "type": "message-start", "label": "Alert posted" },
+    { "id": "i_known", "lane": "ingestion", "col": 2, "type": "gateway", "label": "Source alert\nid known?" },
+    { "id": "i_store", "lane": "ingestion", "col": 3, "type": "task", "label": "Store alert;\nAlertReceived\ninto the outbox" },
+    { "id": "i_dup", "lane": "ingestion", "col": 3, "row": 1, "type": "end", "label": "200 already received" },
+    { "id": "i_sent", "lane": "ingestion", "col": 4, "type": "message-end", "label": "AlertReceived" },
+
+    { "id": "p_start", "lane": "pipeline", "col": 4, "type": "message-start", "label": "AlertReceived" },
+    { "id": "p_open_q", "lane": "pipeline", "col": 5, "type": "gateway", "label": "Open incident\nin its window?" },
+    { "id": "p_add", "lane": "pipeline", "col": 6, "type": "task", "label": "Add the alert\nto the incident" },
+    { "id": "p_open", "lane": "pipeline", "col": 6, "row": 1, "type": "task", "label": "Open a new incident\n(IncidentOpened)" },
+    { "id": "p_commit", "lane": "pipeline", "col": 7, "type": "task", "label": "Commit; schedule\nTriageIncident" },
+    { "id": "p_settle", "lane": "pipeline", "col": 8, "type": "timer", "label": "Settle delay\npassed" },
+    { "id": "p_awaits", "lane": "pipeline", "col": 9, "type": "gateway", "label": "Still awaiting\nthis triage?" },
+    { "id": "p_skip", "lane": "pipeline", "col": 10, "row": 1, "type": "end", "label": "Newer triage\non its way" },
+    { "id": "p_judge", "lane": "pipeline", "col": 10, "type": "task", "label": "Judge the incident\n(agent; rules\nas fallback)" },
+    { "id": "p_record", "lane": "pipeline", "col": 11, "type": "task", "label": "Record verdict;\nIncidentTriaged" },
+    { "id": "p_verdict", "lane": "pipeline", "col": 12, "type": "gateway", "label": "Verdict?" },
+    { "id": "p_benign", "lane": "pipeline", "col": 13, "type": "message-end", "label": "IncidentAutoResolved" },
+    { "id": "p_susp", "lane": "pipeline", "col": 13, "row": 1, "type": "message-end", "label": "IncidentEscalated" },
+    { "id": "p_mal", "lane": "pipeline", "col": 13, "row": 2, "type": "message-end", "label": "RequestResponseAction" }
+  ],
+  "flows": [
+    { "from": "s_start", "to": "s_post" },
+    { "from": "s_post", "to": "i_start", "label": "POST .../alerts" },
+    { "from": "i_store", "to": "s_end", "label": "202 Accepted" },
+
+    { "from": "i_start", "to": "i_known" },
+    { "from": "i_known", "to": "i_store", "label": "no" },
+    { "from": "i_known", "to": "i_dup", "label": "yes", "labelPos": "end" },
+    { "from": "i_store", "to": "i_sent" },
+    { "from": "i_sent", "to": "p_start", "label": "sentra.alerts" },
+
+    { "from": "p_start", "to": "p_open_q" },
+    { "from": "p_open_q", "to": "p_add", "label": "yes" },
+    { "from": "p_open_q", "to": "p_open", "label": "no", "labelPos": "end" },
+    { "from": "p_add", "to": "p_commit" },
+    { "from": "p_open", "to": "p_commit" },
+    { "from": "p_commit", "to": "p_settle" },
+    { "from": "p_settle", "to": "p_awaits" },
+    { "from": "p_awaits", "to": "p_judge", "label": "yes" },
+    { "from": "p_awaits", "to": "p_skip", "label": "no", "labelPos": "end" },
+    { "from": "p_judge", "to": "p_record" },
+    { "from": "p_record", "to": "p_verdict" },
+    { "from": "p_verdict", "to": "p_benign", "label": "benign" },
+    { "from": "p_verdict", "to": "p_susp", "label": "suspicious", "labelPos": "end" },
+    { "from": "p_verdict", "to": "p_mal", "label": "malicious", "labelPos": "end" }
+  ]
+}

@@ -1,0 +1,20 @@
+shape: sequence_diagram
+alerts: sentra.alerts
+grouping: AlertReceivedHandler
+db: PostgreSQL
+triage: TriageIncidentHandler
+engine: ITriageEngine
+out: Kafka topics
+
+alerts -> grouping: AlertReceived
+grouping -> db: latest incident of entity
+grouping -> grouping: TryAdd, else Open
+grouping -> db: "commit + TriageIncident"
+db -> out: IncidentOpened
+db -> triage: "TriageIncident, delayed"
+triage -> triage: AwaitsTriageOf?
+triage -> engine: JudgeAsync
+engine -> triage: verdict, trail
+triage -> triage: TryRecordVerdict
+triage -> db: commit
+db -> out: "IncidentTriaged, ..."

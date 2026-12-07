@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ingestion module · Sentra developer tutorial</title>
+<style>
+  /* Layout: a sticky rail (contents + document facts) beside one reading column; diagrams take the full column width. */
+  :root {
+    --paper: #f5f6f8; --surface: #ffffff; --ink: #131722; --muted: #5a6474;
+    --rule: #e1e5eb; --rule-strong: #c5ccd6; --tint: #eaeef5; --dot: #d3d9e2;
+    --accent: #2f5bea; --accent-soft: #e4ebff;
+    --ok: #1f8a4c; --warn: #b7791f; --off: #6b7280;
+    --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+      --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+      --accent: #8aa6ff; --accent-soft: #1c2742;
+      --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+    --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+    --accent: #8aa6ff; --accent-soft: #1c2742;
+    --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 var(--font-body); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  .page { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 64px; max-width: 1260px; margin: 0 auto; padding: 0 32px; }
+
+  /* Rail */
+  .rail { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 44px 0 32px; display: flex; flex-direction: column; gap: 32px; }
+  .brand { font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+  .brand b { color: var(--accent); font-weight: 600; }
+  .up { font-size: 14px; text-decoration: none; }
+  .up:hover { text-decoration: underline; }
+  .toc { display: flex; flex-direction: column; }
+  .toc a { padding: 7px 0 7px 16px; border-left: 2px solid var(--rule); color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .toc a:hover { color: var(--ink); }
+  .toc a.active { color: var(--ink); border-left-color: var(--accent); font-weight: 600; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; font-size: 13.5px; align-items: baseline; }
+  .facts dt { font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .facts dd { margin: 0; }
+  .status { display: inline-block; padding: 2px 10px; border-radius: 999px; font: 600 11.5px var(--font-mono); letter-spacing: 0.04em;
+            color: var(--warn); border: 1px solid currentColor; }
+  .status[data-status="accepted"] { color: var(--ok); }
+  .status[data-status="superseded"] { color: var(--off); }
+
+  /* Reading column */
+  main { min-width: 0; padding: 60px 0 140px; counter-reset: section; }
+  .eyebrow { margin: 0; font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+  h1 { margin: 12px 0 22px; font: 650 clamp(2.1rem, 4.2vw, 3rem)/1.08 var(--font-display); letter-spacing: -0.025em; text-wrap: balance; }
+  .lead { margin: 0; max-width: 60ch; font-size: 1.22rem; line-height: 1.55; color: var(--ink); }
+  h2 { counter-increment: section; display: flex; align-items: baseline; gap: 16px; margin: 80px 0 18px; padding-top: 28px; border-top: 1px solid var(--rule);
+       font: 650 1.5rem/1.25 var(--font-display); letter-spacing: -0.012em; text-wrap: balance; scroll-margin-top: 12px; }
+  h2::before { content: counter(section, decimal-leading-zero); font: 500 13px var(--font-mono); letter-spacing: 0.06em; color: var(--accent); }
+  h3 { margin: 30px 0 8px; font: 600 1.02rem/1.4 var(--font-body); }
+  p, ul, ol { max-width: 68ch; }
+  p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 5px 0; }
+  li::marker { color: var(--accent); }
+  code { font: 0.87em var(--font-mono); background: var(--tint); padding: 2px 6px; border-radius: 5px; }
+  .note { max-width: 68ch; margin: 18px 0; padding: 14px 18px; border-radius: 12px; background: var(--accent-soft); font-size: 15px; }
+
+  .table { margin: 18px 0; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+  th { padding: 11px 16px; text-align: left; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+       background: var(--tint); border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 13px 16px; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { font-weight: 600; }
+
+  /* Cards linking to component pages */
+  .parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 18px 0; }
+  .parts a { display: block; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+  .parts a:hover { border-color: var(--accent); }
+  .parts b { display: block; margin-bottom: 4px; }
+  .parts span { font-size: 14px; color: var(--muted); line-height: 1.45; display: block; }
+
+  /* Diagram viewer */
+  figure.diagram { margin: 26px 0 10px; }
+  .diagram-view { position: relative; height: var(--frame-height, clamp(380px, 62vh, 640px)); border: 1px solid var(--rule); border-radius: 14px;
+                  background-color: var(--surface); background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 22px 22px;
+                  overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+  .diagram-view.dragging { cursor: grabbing; }
+  .diagram-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .diagram-stage svg { display: block; max-width: none !important; }
+  .diagram-stage a { cursor: pointer; }
+  .diagram-tools { position: absolute; right: 14px; bottom: 14px; z-index: 2; display: flex; gap: 2px; padding: 4px;
+                   background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 11px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); }
+  .diagram-tools button { min-width: 34px; height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink);
+                          font: 500 13px var(--font-body); cursor: pointer; }
+  .diagram-tools button:hover { background: var(--tint); }
+  .diagram-hint { position: absolute; left: 16px; bottom: 18px; font: 11px var(--font-mono); color: var(--muted); pointer-events: none; }
+  figure.picture { margin: 22px 0; padding: 18px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); }
+  figure.picture svg { display: block; width: 100%; height: auto; max-width: 940px; margin: 0 auto; font-family: var(--font-sans, system-ui, sans-serif); }
+  figure.picture figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram.is-full::before { content: ""; position: fixed; inset: 0; z-index: 40; background: rgb(8 10 14 / 0.55); }
+  figure.diagram.is-full .diagram-view { position: fixed; inset: 20px; height: auto; z-index: 41; box-shadow: 0 30px 80px rgb(0 0 0 / 0.4); }
+  .diagram-error { padding: 18px 20px; border: 1px dashed var(--rule-strong); border-radius: 12px; color: var(--warn); font: 13px/1.5 var(--font-mono); white-space: pre-wrap; }
+
+
+  /* Tutorial additions: chapter list, code blocks, file trees, pager. */
+  .rail { gap: 26px; }
+  .chapters { display: flex; flex-direction: column; gap: 2px; }
+  .chapters a { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .chapters a i { font: 500 11px var(--font-mono); font-style: normal; color: var(--muted); min-width: 16px; }
+  .chapters a:hover { color: var(--ink); background: var(--tint); }
+  .chapters a.current { color: var(--ink); background: var(--accent-soft); font-weight: 600; }
+  .chapters a.current i { color: var(--accent); }
+  .rail-label { margin: 0 0 8px; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .toc a { padding: 5px 0 5px 14px; font-size: 13.5px; }
+  pre { max-width: 100%; margin: 16px 0; padding: 16px 18px; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); font: 13.5px/1.6 var(--font-mono); }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  pre .dim { color: var(--muted); }
+  pre.lang { position: relative; padding-top: 30px; }
+  .lang-label { position: absolute; top: 8px; right: 12px; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 16px 0; }
+  .compare > pre { margin: 0; }
+  @media (max-width: 1600px) { .compare { grid-template-columns: minmax(0, 1fr); } }
+  td code, th code { white-space: nowrap; }
+  td.wrap code { white-space: normal; }
+  .steps { counter-reset: step; list-style: none; padding-left: 0; max-width: 72ch; }
+  .steps > li { counter-increment: step; position: relative; margin: 0 0 16px; padding-left: 44px; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 600 13px/28px var(--font-mono); text-align: center; }
+  .where { font: 12.5px var(--font-mono); color: var(--muted); display: block; margin-top: 3px; }
+  .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 90px; padding-top: 28px; border-top: 1px solid var(--rule); }
+  .pager a { display: block; padding: 14px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 600; }
+  .pager a:hover { border-color: var(--accent); }
+  .pager a.next { text-align: right; }
+  .pager small { display: block; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  @media (max-width: 920px) { .onpage { display: none; } }
+
+  @media (max-width: 920px) {
+    .page { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 20px; }
+    .rail { position: static; height: auto; overflow: visible; padding: 28px 0 0; gap: 20px; }
+    .toc { display: none; }
+    main { padding-top: 36px; }
+    .diagram-hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<aside class="rail">
+  <a class="brand" href="index.html"><b>Sentra</b> / developer tutorial</a>
+  <nav class="chapters" aria-label="Chapters">
+    <a href="index.html"><i>1</i>Start here</a>
+    <a href="solution-layout.html"><i>2</i>The solution layout</a>
+    <a href="follow-an-alert.html"><i>3</i>Follow an alert</a>
+    <a href="process.html"><i>4</i>The system as a process</a>
+    <a href="simulator.html"><i>5</i>The simulator and outside systems</a>
+    <a href="ingestion.html" class="current" aria-current="page"><i>6</i>Ingestion module</a>
+    <a href="incidents.html"><i>7</i>Incidents module</a>
+    <a href="response.html"><i>8</i>Response module</a>
+    <a href="analyst.html"><i>9</i>Analyst module and the web app</a>
+    <a href="web-app.html"><i>10</i>The web app</a>
+    <a href="messaging.html"><i>11</i>How modules communicate</a>
+    <a href="database.html"><i>12</i>The database</a>
+    <a href="hosts.html"><i>13</i>Hosts, scaling and the modular monolith</a>
+    <a href="working-here.html"><i>14</i>Working in the code base</a>
+  </nav>
+  <div class="onpage">
+    <p class="rail-label">On this page</p>
+    <nav class="toc" aria-label="On this page"></nav>
+  </div>
+</aside>
+
+<main>
+<p class="eyebrow">Chapter 6 of 14</p>
+<h1>Ingestion module</h1>
+<p class="lead">Ingestion is the front door. It has one endpoint, one table and one outgoing message. Its whole job is to make sure an alert a tenant sent is stored and announced, and that the same alert sent twice is announced only once. It is the smallest module, which makes it the best place to see the building blocks every other module uses.</p>
+
+<h2>The files</h2>
+<div class="table"><table>
+  <thead><tr><th>File</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>Program.cs</code></td><td>The composition root: telemetry, validation, the <code>DbContext</code>, Wolverine, the endpoint, and the migration at startup.</td></tr>
+    <tr><td><code>Alerts/AlertEndpoints.cs</code></td><td>Maps <code>POST /tenants/{tenantId}/alerts</code> and turns the handler's answer into 202 or 200.</td></tr>
+    <tr><td><code>Alerts/PostAlertRequest.cs</code></td><td>The request body with its validation attributes: severity is one of low, medium, high, critical; entity kind is user or device.</td></tr>
+    <tr><td><code>Alerts/ReceiveAlertHandler.cs</code></td><td>The use case: check for a duplicate, store, announce.</td></tr>
+    <tr><td><code>Alerts/Alert.cs</code></td><td>The stored alert, and <code>ToAlertReceived()</code>, which builds the message.</td></tr>
+    <tr><td><code>Alerts/AlertReceipt.cs</code></td><td>The answer: <code>Accepted</code> or <code>AlreadyReceived</code>.</td></tr>
+    <tr><td><code>Persistence/IngestionDbContext.cs</code></td><td>Maps <code>Alert</code> to <code>ingestion.alerts</code>, with the unique index and the tenant filter.</td></tr>
+    <tr><td><code>Persistence/TenantScope.cs</code></td><td>Holds the tenant of the current request.</td></tr>
+    <tr><td><code>Messaging/IngestionMessaging.cs</code></td><td>Tells Wolverine where <code>AlertReceived</code> goes and where its outbox lives.</td></tr>
+  </tbody>
+</table></div>
+
+<h2>How a request is handled</h2>
+<figure class="diagram" data-d2="diagrams/ingestion-flow.d2">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-d2-version="v0.9.0" preserveAspectRatio="xMinYMin meet" viewBox="0 0 933 949"><svg class="d2-3267906582 d2-svg" width="933" height="949" viewBox="-19 21 933 949"><style type="text/css"><![CDATA[
+.d2-3267906582 .text {
+	font-family: "d2-3267906582-font-regular";
+}
+@font-face {
+	font-family: d2-3267906582-font-regular;
+	src: url("data:application/font-woff;base64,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");
+}
+.d2-3267906582 .text-italic {
+	font-family: "d2-3267906582-font-italic";
+}
+@font-face {
+	font-family: d2-3267906582-font-italic;
+	src: url("data:application/font-woff;base64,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");
+}]]></style><style type="text/css"><![CDATA[.shape {
+  shape-rendering: geometricPrecision;
+  stroke-linejoin: round;
+}
+.connection {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.blend {
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+}
+
+		.d2-3267906582 .fill-N1{fill:#0A0F25;}
+		.d2-3267906582 .fill-N2{fill:#676C7E;}
+		.d2-3267906582 .fill-N7{fill:#FFFFFF;}
+		.d2-3267906582 .fill-B1{fill:#0D32B2;}
+		.d2-3267906582 .fill-B5{fill:#EDF0FD;}
+		.d2-3267906582 .stroke-B1{stroke:#0D32B2;}
+		.d2-3267906582 .stroke-B2{stroke:#0D32B2;}.appendix text.text{fill:#0A0F25}.md{--color-fg-default:#0A0F25;--color-fg-muted:#676C7E;--color-fg-subtle:#9499AB;--color-canvas-default:#FFFFFF;--color-canvas-subtle:#EEF1F8;--color-border-default:#0D32B2;--color-border-muted:#0D32B2;--color-neutral-muted:#EEF1F8;--color-accent-fg:#0D32B2;--color-accent-emphasis:#0D32B2;--color-attention-subtle:#676C7E;--color-danger-fg:red;}.light-code{display: block}.dark-code{display: none}@media screen and (prefers-color-scheme:dark){
+		.d2-3267906582 .fill-N1{fill:#CDD6F4;}
+		.d2-3267906582 .fill-N2{fill:#BAC2DE;}
+		.d2-3267906582 .fill-N7{fill:#1E1E2E;}
+		.d2-3267906582 .fill-B1{fill:#CBA6f7;}
+		.d2-3267906582 .fill-B5{fill:#45475A;}
+		.d2-3267906582 .stroke-B1{stroke:#CBA6f7;}
+		.d2-3267906582 .stroke-B2{stroke:#CBA6f7;}.appendix text.text{fill:#CDD6F4}.md{--color-fg-default:#CDD6F4;--color-fg-muted:#BAC2DE;--color-fg-subtle:#A6ADC8;--color-canvas-default:#1E1E2E;--color-canvas-subtle:#313244;--color-border-default:#CBA6f7;--color-border-muted:#CBA6f7;--color-neutral-muted:#313244;--color-accent-fg:#CBA6f7;--color-accent-emphasis:#CBA6f7;--color-attention-subtle:#BAC2DE;--color-danger-fg:red;}.light-code{display: none}.dark-code{display: block}}]]></style><g class="Y2FsbGVy"><g class="shape" ><rect x="12" y="52" width="125" height="66" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="74.5" y="90.5" class="text fill-N1" style="text-anchor:middle;font-size:16px">Alert source</text></g><g class="ZW5kcG9pbnQ="><g class="shape" ><rect x="177" y="52" width="146" height="66" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="250" y="90.5" class="text fill-N1" style="text-anchor:middle;font-size:16px">AlertEndpoints</text></g><g class="aGFuZGxlcg=="><g class="shape" ><rect x="363" y="52" width="182" height="66" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="454" y="90.5" class="text fill-N1" style="text-anchor:middle;font-size:16px">ReceiveAlertHandler</text></g><g class="ZGI="><g class="shape" ><rect x="590" y="52" width="123" height="66" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="651.5" y="90.5" class="text fill-N1" style="text-anchor:middle;font-size:16px">PostgreSQL</text></g><g class="a2Fma2E="><g class="shape" ><rect x="753" y="52" width="130" height="66" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="818" y="90.5" class="text fill-N1" style="text-anchor:middle;font-size:16px">sentra.alerts</text></g><g class="KGNhbGxlciAtLSApWzBd"><path d="M 74.5 120 L 74.5 938" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:12.000000,11.838767;" mask="url(#d2-3267906582)" /></g><g class="KGVuZHBvaW50IC0tIClbMF0="><path d="M 250 120 L 250 938" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:12.000000,11.838767;" mask="url(#d2-3267906582)" /></g><g class="KGhhbmRsZXIgLS0gKVswXQ=="><path d="M 454 120 L 454 938" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:12.000000,11.838767;" mask="url(#d2-3267906582)" /></g><g class="KGRiIC0tIClbMF0="><path d="M 651.5 120 L 651.5 938" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:12.000000,11.838767;" mask="url(#d2-3267906582)" /></g><g class="KGthZmthIC0tIClbMF0="><path d="M 818 120 L 818 938" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:12.000000,11.838767;" mask="url(#d2-3267906582)" /></g><g class="KGNhbGxlciAtJmd0OyBlbmRwb2ludClbMF0="><marker id="mk-d2-3267906582-3488378134" markerWidth="10" markerHeight="12" refX="7" refY="6" viewBox="0 0 10 12" orient="auto" markerUnits="userSpaceOnUse"> <polygon points="0,0 10,6 0,12" class="connection fill-B1" stroke-width="2" /> </marker><path d="M 76.5 198 L 246 198" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3267906582-3488378134)" mask="url(#d2-3267906582)" /><text x="162.5" y="204" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">POST alert</text></g><g class="KGVuZHBvaW50IC0mZ3Q7IGVuZHBvaW50KVswXQ=="><path d="M 252 278 L 320 278 S 330 278 330 288 L 330 313 S 330 323 320 323 L 254 323" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3267906582-3488378134)" mask="url(#d2-3267906582)" /><text x="330" y="306" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">validate</text></g><g class="KGVuZHBvaW50IC0mZ3Q7IGhhbmRsZXIpWzBd"><path d="M 252 403 L 450 403" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3267906582-3488378134)" mask="url(#d2-3267906582)" /><text x="352.5" y="409" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">HandleAsync</text></g><g class="KGhhbmRsZXIgLSZndDsgZGIpWzBd"><path d="M 456 493 L 647.5 493" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3267906582-3488378134)" mask="url(#d2-3267906582)" /><text x="553" y="499" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">source id known?</text></g><g class="KGhhbmRsZXIgLSZndDsgZGIpWzFd"><path d="M 456 591 L 647.5 591" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3267906582-3488378134)" mask="url(#d2-3267906582)" /><text x="552.5" y="589" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px"><tspan x="552.5" dy="0">alert + AlertReceived,</tspan><tspan x="552.5" dy="18.5">one transaction</tspan></text></g><g class="KGhhbmRsZXIgLSZndDsgZW5kcG9pbnQpWzBd"><path d="M 452 689 L 254 689" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3267906582-3488378134)" mask="url(#d2-3267906582)" /><text x="352.5" y="695" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">receipt</text></g><g class="KGVuZHBvaW50IC0mZ3Q7IGNhbGxlcilbMF0="><path d="M 248 779 L 78.5 779" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3267906582-3488378134)" mask="url(#d2-3267906582)" /><text x="162" y="785" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">202 or 200</text></g><g class="KGRiIC0mZ3Q7IGthZmthKVswXQ=="><path d="M 653.5 869 L 814 869" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3267906582-3488378134)" mask="url(#d2-3267906582)" /><text x="734.5" y="875" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">AlertReceived</text></g><mask id="d2-3267906582" maskUnits="userSpaceOnUse" x="-19" y="21" width="933" height="949">
+<rect x="-19" y="21" width="933" height="949" fill="white"></rect>
+<rect x="125" y="188" width="75" height="21" fill="black"></rect>
+<rect x="301" y="290" width="58" height="21" fill="black"></rect>
+<rect x="308" y="393" width="89" height="21" fill="black"></rect>
+<rect x="494" y="483" width="118" height="21" fill="black"></rect>
+<rect x="482" y="573" width="141" height="37" fill="black"></rect>
+<rect x="327" y="679" width="51" height="21" fill="black"></rect>
+<rect x="126" y="769" width="72" height="21" fill="black"></rect>
+<rect x="687" y="859" width="95" height="21" fill="black"></rect>
+</mask></svg></svg>
+<figcaption>Figure 1. One alert post. The insert and the outgoing message share a transaction.</figcaption>
+</figure>
+<p>The heart of the module is these lines in <code>ReceiveAlertHandler</code>:</p>
+<pre><code>outbox.DbContext.Alerts.Add(alert);
+var key = EntityPartitionKey.For(alert.TenantId, alert.EntityKind, alert.EntityId);
+await outbox.PublishAsync(alert.ToAlertReceived(), new DeliveryOptions { PartitionKey = key });
+await outbox.SaveChangesAndFlushMessagesAsync(ct);</code></pre>
+<p><code>IDbContextOutbox&lt;IngestionDbContext&gt;</code> is Wolverine's bridge to EF Core. <code>PublishAsync</code> does not send anything yet. It stages the message, and <code>SaveChangesAndFlushMessagesAsync</code> writes the alert row and the staged message in one database transaction, then sends the message to Kafka. If the process dies between the commit and the send, Wolverine finds the stored message on restart and sends it then. An alert is never stored without being announced, and never announced without being stored.</p>
+
+<h2>The same alert twice</h2>
+<p>Alert sources retry. A tenant that got no answer sends the alert again, and the pipeline must not see it twice. Ingestion guards against that in two places:</p>
+<ol>
+  <li><b>A check before the insert.</b> <code>IsKnownAsync</code> asks whether this tenant already has this <code>SourceAlertId</code>. This catches the ordinary retry.</li>
+  <li><b>A unique index.</b> Two requests with the same alert can pass that check at the same moment. The index <code>ux_alerts_tenant_id_source_alert_id</code> lets only one insert through; the handler catches the unique violation for exactly that index and answers <code>AlreadyReceived</code>.</li>
+</ol>
+<p>Both answers are successes for the caller: 202 Accepted the first time, 200 OK after that. A duplicate is an expected outcome, so it is a return value and not an exception that reaches the caller.</p>
+<div class="note">This pair, a check in code and a unique index underneath, appears in every module. The code handles the usual case politely; the database is the last word when two things happen at once.</div>
+
+<h2>Staying inside one tenant</h2>
+<p>Every table has a <code>tenant_id</code> and every tenant's rows live in the same tables (ADR 0007). Two mechanisms keep one tenant's request away from another tenant's rows:</p>
+<ul>
+  <li>Every query names the tenant itself: <code>alert.TenantId == tenantId</code>.</li>
+  <li>Under that sits a net. The handler calls <code>tenantScope.Enter(tenantId)</code> first, and the <code>DbContext</code> has a global query filter, <code>alert.TenantId == CurrentTenantId</code>, added to every query EF Core builds. A query that forgets its tenant still returns only the current tenant's rows. A query before any tenant was entered throws.</li>
+</ul>
+<p><code>TenantScope</code> is registered as scoped, so it lives as long as one request, and it refuses to move to a second tenant.</p>
+
+<h2>What goes out</h2>
+<div class="table"><table>
+  <thead><tr><th>Message</th><th>Topic</th><th>Key</th><th>Read by</th></tr></thead>
+  <tbody>
+    <tr><td><code>AlertReceived</code></td><td><code>sentra.alerts</code>, 12 partitions</td><td><code>tenant:entityKind:entityId</code></td><td>The Pipeline Worker</td></tr>
+  </tbody>
+</table></div>
+<p>The message carries the alert's own id (a version 7 GUID made here), the source's id, the entity, title, severity, and both times: when it occurred at the tenant and when Sentra received it. The Incidents module groups by the second and reasons about the first.</p>
+
+<h2>Things to notice in Program.cs</h2>
+<ul>
+  <li><code>builder.Services.AddSingleton(TimeProvider.System)</code>: nothing in Sentra calls <code>DateTime.UtcNow</code>. Code asks an injected <code>TimeProvider</code>, and tests hand in a clock they control.</li>
+  <li><code>AddDbContextWithWolverineIntegration</code>: registers the <code>DbContext</code> so that Wolverine's outbox can take part in its transactions.</li>
+  <li><code>await app.MigrateIngestionDatabaseAsync(...)</code>: the host applies its EF Core migrations before it starts serving.</li>
+  <li><code>AddSentraApiDescription()</code> and <code>MapSentraApiDescription()</code>: serve the OpenAPI description at <code>/openapi/v1.json</code>. A snapshot of it is kept in <code>src/Sentra.Web/openapi/ingestion.json</code>, and a test fails when the API and the snapshot drift apart.</li>
+</ul>
+<nav class="pager" aria-label="Previous and next chapter"><a class="prev" href="simulator.html"><small>Previous</small>The simulator and outside systems</a><a class="next" href="incidents.html"><small>Next</small>Incidents module</a></nav>
+</main>
+</div>
+
+<script type="module">
+  // Contents: one link per section heading, with the section in view highlighted.
+  const toc = document.querySelector('.toc');
+  const links = new Map();
+  for (const h of document.querySelectorAll('main h2')) {
+    h.id ||= h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.textContent = h.textContent;
+    toc.append(a);
+    links.set(h, a);
+  }
+  const spy = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      for (const a of links.values()) a.classList.remove('active');
+      links.get(e.target).classList.add('active');
+    }
+  }, { rootMargin: '0px 0px -75% 0px' });
+  for (const h of links.keys()) spy.observe(h);
+
+  for (const figure of document.querySelectorAll('figure.diagram')) {
+    const svg = figure.querySelector('svg');
+    if (svg) mountViewer(figure, svg);
+  }
+
+  // Wraps an SVG in a viewer: pan (drag, arrow keys), zoom (wheel, pinch, buttons, + and -), fit (0, double-click), expand (f, Esc).
+  // A click without dragging goes through to the diagram, so linked shapes open their page.
+  function mountViewer(figure, svg) {
+    const box = svg.viewBox && svg.viewBox.baseVal;
+    const w = box && box.width ? box.width : svg.getBoundingClientRect().width;
+    const h = box && box.height ? box.height : svg.getBoundingClientRect().height;
+    svg.removeAttribute('style');
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+
+    const view = document.createElement('div');
+    view.className = 'diagram-view';
+    view.tabIndex = 0;
+    view.setAttribute('role', 'group');
+    view.setAttribute('aria-label', 'Diagram. Drag to pan, scroll to zoom, plus and minus to zoom, zero to fit, F to expand.');
+    const stage = document.createElement('div');
+    stage.className = 'diagram-stage';
+    svg.replaceWith(view);
+    stage.append(svg);
+
+    const tools = document.createElement('div');
+    tools.className = 'diagram-tools';
+    const button = (label, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.title = title; b.setAttribute('aria-label', title);
+      b.addEventListener('click', fn);
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('dblclick', e => e.stopPropagation());
+      tools.append(b);
+      return b;
+    };
+    const hint = document.createElement('div');
+    hint.className = 'diagram-hint';
+    hint.textContent = svg.querySelector('a') ? 'click a part to open it · drag to pan · scroll to zoom' : 'drag to pan · scroll to zoom';
+    view.append(stage, tools, hint);
+    // The frame takes the diagram's shape, so a tall diagram is not shrunk into a short box.
+    const ideal = h * Math.min(1, (view.clientWidth - 48) / w) + 110;
+    view.style.setProperty('--frame-height', Math.round(Math.min(Math.max(ideal, 340), 1200)) + 'px');
+
+    const MIN = 0.1, MAX = 8;
+    let scale = 1, x = 0, y = 0;
+    const apply = () => { stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
+    const zoomAt = (cx, cy, factor) => {
+      const next = Math.min(MAX, Math.max(MIN, scale * factor));
+      x = cx - (cx - x) * (next / scale);
+      y = cy - (cy - y) * (next / scale);
+      scale = next;
+      apply();
+    };
+    const centre = () => [view.clientWidth / 2, view.clientHeight / 2];
+    const fit = () => {
+      scale = Math.min(view.clientWidth / w, view.clientHeight / h, 1.5) * 0.92;
+      x = (view.clientWidth - w * scale) / 2;
+      y = (view.clientHeight - h * scale) / 2;
+      apply();
+    };
+    const setFull = on => {
+      figure.classList.toggle('is-full', on);
+      full.textContent = on ? 'Close' : 'Expand';
+      document.documentElement.style.overflow = on ? 'hidden' : '';
+      if (on) view.focus();
+    };
+
+    button('−', 'Zoom out', () => zoomAt(...centre(), 0.8));
+    button('+', 'Zoom in', () => zoomAt(...centre(), 1.25));
+    button('Fit', 'Fit to view', fit);
+    const full = button('Expand', 'Expand to full window', () => setFull(!figure.classList.contains('is-full')));
+
+    view.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = view.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
+
+    const pointers = new Map();
+    let pinch = 0, start = [0, 0], moved = false;
+    view.addEventListener('pointerdown', e => {
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      start = [e.clientX, e.clientY];
+      moved = false;
+    });
+    view.addEventListener('pointermove', e => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      if (!moved && pointers.size === 1 && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) return;
+      if (!moved) { moved = true; view.setPointerCapture(e.pointerId); view.classList.add('dragging'); }
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pointers.size === 1) {
+        x += e.clientX - prev[0]; y += e.clientY - prev[1]; apply();
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const r = view.getBoundingClientRect();
+        if (pinch) zoomAt((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top, dist / pinch);
+        pinch = dist;
+      }
+    });
+    const release = e => {
+      pointers.delete(e.pointerId);
+      pinch = 0;
+      if (!pointers.size) view.classList.remove('dragging');
+    };
+    view.addEventListener('pointerup', release);
+    view.addEventListener('pointercancel', release);
+    view.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
+    view.addEventListener('dblclick', e => { if (!e.target.closest('a')) fit(); });
+
+    view.addEventListener('keydown', e => {
+      const step = 60;
+      const keys = {
+        '+': () => zoomAt(...centre(), 1.25), '=': () => zoomAt(...centre(), 1.25),
+        '-': () => zoomAt(...centre(), 0.8), '0': fit,
+        f: () => setFull(!figure.classList.contains('is-full')),
+        Escape: () => setFull(false),
+        ArrowLeft: () => { x += step; apply(); }, ArrowRight: () => { x -= step; apply(); },
+        ArrowUp: () => { y += step; apply(); }, ArrowDown: () => { y -= step; apply(); },
+      };
+      if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+    });
+
+    new ResizeObserver(fit).observe(view);
+    fit();
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+direction: down
+classes: {
+  real: {style.stroke-dash: 4}
+  today: {style.shadow: true}
+}
+
+detect: "Detection products\nDefender, Sentinel" {class: real}
+entralogs: "Entra ID\nsign-in logs" {class: real}
+entraid: "Entra ID\nanalyst sign-in" {class: real}
+graph: "Microsoft Graph\ndisable a user" {class: real}
+
+sim: "Simulator and\nweb scenario panel" {class: today}
+signins: "Table incidents.sign_ins\nfilled by tests" {class: today}
+path: "Access token with\ntenant roles" {class: today}
+exec: "SimulatedExecutor by default,\nGraphExecutor when chosen" {class: today}
+
+sentra: Sentra {
+  ingestion: "Ingestion API\nPOST /tenants/{id}/alerts"
+  agent: "Triage agent\nport ISignInHistory"
+  api: "Analyst API and web app"
+  worker: "Response Worker\nport IResponseActionExecutor"
+}
+
+detect -> sim: "not connected" {style.stroke-dash: 4}
+sim -> sentra.ingestion: alerts
+entralogs -> signins: "not connected" {style.stroke-dash: 4}
+signins -> sentra.agent: sign-in history
+entraid -> path: signs in
+path -> sentra.api: who is asking
+graph -> exec: "disables a user\nwhen chosen"
+exec -> sentra.worker: carries out actions

@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analyst module and the web app · Sentra developer tutorial</title>
+<style>
+  /* Layout: a sticky rail (contents + document facts) beside one reading column; diagrams take the full column width. */
+  :root {
+    --paper: #f5f6f8; --surface: #ffffff; --ink: #131722; --muted: #5a6474;
+    --rule: #e1e5eb; --rule-strong: #c5ccd6; --tint: #eaeef5; --dot: #d3d9e2;
+    --accent: #2f5bea; --accent-soft: #e4ebff;
+    --ok: #1f8a4c; --warn: #b7791f; --off: #6b7280;
+    --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+      --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+      --accent: #8aa6ff; --accent-soft: #1c2742;
+      --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+    --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+    --accent: #8aa6ff; --accent-soft: #1c2742;
+    --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 var(--font-body); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  .page { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 64px; max-width: 1260px; margin: 0 auto; padding: 0 32px; }
+
+  /* Rail */
+  .rail { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 44px 0 32px; display: flex; flex-direction: column; gap: 32px; }
+  .brand { font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+  .brand b { color: var(--accent); font-weight: 600; }
+  .up { font-size: 14px; text-decoration: none; }
+  .up:hover { text-decoration: underline; }
+  .toc { display: flex; flex-direction: column; }
+  .toc a { padding: 7px 0 7px 16px; border-left: 2px solid var(--rule); color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .toc a:hover { color: var(--ink); }
+  .toc a.active { color: var(--ink); border-left-color: var(--accent); font-weight: 600; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; font-size: 13.5px; align-items: baseline; }
+  .facts dt { font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .facts dd { margin: 0; }
+  .status { display: inline-block; padding: 2px 10px; border-radius: 999px; font: 600 11.5px var(--font-mono); letter-spacing: 0.04em;
+            color: var(--warn); border: 1px solid currentColor; }
+  .status[data-status="accepted"] { color: var(--ok); }
+  .status[data-status="superseded"] { color: var(--off); }
+
+  /* Reading column */
+  main { min-width: 0; padding: 60px 0 140px; counter-reset: section; }
+  .eyebrow { margin: 0; font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+  h1 { margin: 12px 0 22px; font: 650 clamp(2.1rem, 4.2vw, 3rem)/1.08 var(--font-display); letter-spacing: -0.025em; text-wrap: balance; }
+  .lead { margin: 0; max-width: 60ch; font-size: 1.22rem; line-height: 1.55; color: var(--ink); }
+  h2 { counter-increment: section; display: flex; align-items: baseline; gap: 16px; margin: 80px 0 18px; padding-top: 28px; border-top: 1px solid var(--rule);
+       font: 650 1.5rem/1.25 var(--font-display); letter-spacing: -0.012em; text-wrap: balance; scroll-margin-top: 12px; }
+  h2::before { content: counter(section, decimal-leading-zero); font: 500 13px var(--font-mono); letter-spacing: 0.06em; color: var(--accent); }
+  h3 { margin: 30px 0 8px; font: 600 1.02rem/1.4 var(--font-body); }
+  p, ul, ol { max-width: 68ch; }
+  p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 5px 0; }
+  li::marker { color: var(--accent); }
+  code { font: 0.87em var(--font-mono); background: var(--tint); padding: 2px 6px; border-radius: 5px; }
+  .note { max-width: 68ch; margin: 18px 0; padding: 14px 18px; border-radius: 12px; background: var(--accent-soft); font-size: 15px; }
+
+  .table { margin: 18px 0; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+  th { padding: 11px 16px; text-align: left; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+       background: var(--tint); border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 13px 16px; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { font-weight: 600; }
+
+  /* Cards linking to component pages */
+  .parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 18px 0; }
+  .parts a { display: block; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+  .parts a:hover { border-color: var(--accent); }
+  .parts b { display: block; margin-bottom: 4px; }
+  .parts span { font-size: 14px; color: var(--muted); line-height: 1.45; display: block; }
+
+  /* Diagram viewer */
+  figure.diagram { margin: 26px 0 10px; }
+  .diagram-view { position: relative; height: var(--frame-height, clamp(380px, 62vh, 640px)); border: 1px solid var(--rule); border-radius: 14px;
+                  background-color: var(--surface); background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 22px 22px;
+                  overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+  .diagram-view.dragging { cursor: grabbing; }
+  .diagram-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .diagram-stage svg { display: block; max-width: none !important; }
+  .diagram-stage a { cursor: pointer; }
+  .diagram-tools { position: absolute; right: 14px; bottom: 14px; z-index: 2; display: flex; gap: 2px; padding: 4px;
+                   background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 11px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); }
+  .diagram-tools button { min-width: 34px; height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink);
+                          font: 500 13px var(--font-body); cursor: pointer; }
+  .diagram-tools button:hover { background: var(--tint); }
+  .diagram-hint { position: absolute; left: 16px; bottom: 18px; font: 11px var(--font-mono); color: var(--muted); pointer-events: none; }
+  figure.picture { margin: 22px 0; padding: 18px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); }
+  figure.picture svg { display: block; width: 100%; height: auto; max-width: 940px; margin: 0 auto; font-family: var(--font-sans, system-ui, sans-serif); }
+  figure.picture figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram.is-full::before { content: ""; position: fixed; inset: 0; z-index: 40; background: rgb(8 10 14 / 0.55); }
+  figure.diagram.is-full .diagram-view { position: fixed; inset: 20px; height: auto; z-index: 41; box-shadow: 0 30px 80px rgb(0 0 0 / 0.4); }
+  .diagram-error { padding: 18px 20px; border: 1px dashed var(--rule-strong); border-radius: 12px; color: var(--warn); font: 13px/1.5 var(--font-mono); white-space: pre-wrap; }
+
+
+  /* Tutorial additions: chapter list, code blocks, file trees, pager. */
+  .rail { gap: 26px; }
+  .chapters { display: flex; flex-direction: column; gap: 2px; }
+  .chapters a { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .chapters a i { font: 500 11px var(--font-mono); font-style: normal; color: var(--muted); min-width: 16px; }
+  .chapters a:hover { color: var(--ink); background: var(--tint); }
+  .chapters a.current { color: var(--ink); background: var(--accent-soft); font-weight: 600; }
+  .chapters a.current i { color: var(--accent); }
+  .rail-label { margin: 0 0 8px; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .toc a { padding: 5px 0 5px 14px; font-size: 13.5px; }
+  pre { max-width: 100%; margin: 16px 0; padding: 16px 18px; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); font: 13.5px/1.6 var(--font-mono); }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  pre .dim { color: var(--muted); }
+  pre.lang { position: relative; padding-top: 30px; }
+  .lang-label { position: absolute; top: 8px; right: 12px; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 16px 0; }
+  .compare > pre { margin: 0; }
+  @media (max-width: 1600px) { .compare { grid-template-columns: minmax(0, 1fr); } }
+  td code, th code { white-space: nowrap; }
+  td.wrap code { white-space: normal; }
+  .steps { counter-reset: step; list-style: none; padding-left: 0; max-width: 72ch; }
+  .steps > li { counter-increment: step; position: relative; margin: 0 0 16px; padding-left: 44px; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 600 13px/28px var(--font-mono); text-align: center; }
+  .where { font: 12.5px var(--font-mono); color: var(--muted); display: block; margin-top: 3px; }
+  .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 90px; padding-top: 28px; border-top: 1px solid var(--rule); }
+  .pager a { display: block; padding: 14px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 600; }
+  .pager a:hover { border-color: var(--accent); }
+  .pager a.next { text-align: right; }
+  .pager small { display: block; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  @media (max-width: 920px) { .onpage { display: none; } }
+
+  @media (max-width: 920px) {
+    .page { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 20px; }
+    .rail { position: static; height: auto; overflow: visible; padding: 28px 0 0; gap: 20px; }
+    .toc { display: none; }
+    main { padding-top: 36px; }
+    .diagram-hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<aside class="rail">
+  <a class="brand" href="index.html"><b>Sentra</b> / developer tutorial</a>
+  <nav class="chapters" aria-label="Chapters">
+    <a href="index.html"><i>1</i>Start here</a>
+    <a href="solution-layout.html"><i>2</i>The solution layout</a>
+    <a href="follow-an-alert.html"><i>3</i>Follow an alert</a>
+    <a href="process.html"><i>4</i>The system as a process</a>
+    <a href="simulator.html"><i>5</i>The simulator and outside systems</a>
+    <a href="ingestion.html"><i>6</i>Ingestion module</a>
+    <a href="incidents.html"><i>7</i>Incidents module</a>
+    <a href="response.html"><i>8</i>Response module</a>
+    <a href="analyst.html" class="current" aria-current="page"><i>9</i>Analyst module and the web app</a>
+    <a href="web-app.html"><i>10</i>The web app</a>
+    <a href="messaging.html"><i>11</i>How modules communicate</a>
+    <a href="database.html"><i>12</i>The database</a>
+    <a href="hosts.html"><i>13</i>Hosts, scaling and the modular monolith</a>
+    <a href="working-here.html"><i>14</i>Working in the code base</a>
+  </nav>
+  <div class="onpage">
+    <p class="rail-label">On this page</p>
+    <nav class="toc" aria-label="On this page"></nav>
+  </div>
+</aside>
+
+<main>
+<p class="eyebrow">Chapter 9 of 14</p>
+<h1>Analyst module and the web app</h1>
+<p class="lead">The Analyst module is where humans meet the pipeline. It listens to what the other modules announce, keeps its own copy of what an analyst needs to see, and offers an HTTP API to list work, claim and close escalations, and approve or reject held response actions. It also pushes every change of the incident list to open browsers. The React app in <code>src/Sentra.Web</code> sits on top of it.</p>
+
+<h2>The parts</h2>
+<figure class="diagram" data-d2="diagrams/analyst-structure.d2">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-d2-version="v0.9.0" preserveAspectRatio="xMinYMin meet" viewBox="0 0 1136 1105"><svg class="d2-2541865885 d2-svg" width="1136" height="1105" viewBox="-19 -19 1136 1105"><style type="text/css"><![CDATA[
+.d2-2541865885 .text-bold {
+	font-family: "d2-2541865885-font-bold";
+}
+@font-face {
+	font-family: d2-2541865885-font-bold;
+	src: url("data:application/font-woff;base64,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");
+}
+.d2-2541865885 .text-italic {
+	font-family: "d2-2541865885-font-italic";
+}
+@font-face {
+	font-family: d2-2541865885-font-italic;
+	src: url("data:application/font-woff;base64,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");
+}]]></style><style type="text/css"><![CDATA[.shape {
+  shape-rendering: geometricPrecision;
+  stroke-linejoin: round;
+}
+.connection {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.blend {
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+}
+
+		.d2-2541865885 .fill-N1{fill:#0A0F25;}
+		.d2-2541865885 .fill-N2{fill:#676C7E;}
+		.d2-2541865885 .fill-N5{fill:#DEE1EB;}
+		.d2-2541865885 .fill-N7{fill:#FFFFFF;}
+		.d2-2541865885 .fill-B1{fill:#0D32B2;}
+		.d2-2541865885 .fill-B6{fill:#F7F8FE;}
+		.d2-2541865885 .fill-AA4{fill:#EDF0FD;}
+		.d2-2541865885 .stroke-B1{stroke:#0D32B2;}
+		.d2-2541865885 .stroke-B2{stroke:#0D32B2;}.appendix text.text{fill:#0A0F25}.md{--color-fg-default:#0A0F25;--color-fg-muted:#676C7E;--color-fg-subtle:#9499AB;--color-canvas-default:#FFFFFF;--color-canvas-subtle:#EEF1F8;--color-border-default:#0D32B2;--color-border-muted:#0D32B2;--color-neutral-muted:#EEF1F8;--color-accent-fg:#0D32B2;--color-accent-emphasis:#0D32B2;--color-attention-subtle:#676C7E;--color-danger-fg:red;}.light-code{display: block}.dark-code{display: none}@media screen and (prefers-color-scheme:dark){
+		.d2-2541865885 .fill-N1{fill:#CDD6F4;}
+		.d2-2541865885 .fill-N2{fill:#BAC2DE;}
+		.d2-2541865885 .fill-N5{fill:#45475A;}
+		.d2-2541865885 .fill-N7{fill:#1E1E2E;}
+		.d2-2541865885 .fill-B1{fill:#CBA6f7;}
+		.d2-2541865885 .fill-B6{fill:#313244;}
+		.d2-2541865885 .fill-AA4{fill:#45475A;}
+		.d2-2541865885 .stroke-B1{stroke:#CBA6f7;}
+		.d2-2541865885 .stroke-B2{stroke:#CBA6f7;}.appendix text.text{fill:#CDD6F4}.md{--color-fg-default:#CDD6F4;--color-fg-muted:#BAC2DE;--color-fg-subtle:#A6ADC8;--color-canvas-default:#1E1E2E;--color-canvas-subtle:#313244;--color-border-default:#CBA6f7;--color-border-muted:#CBA6f7;--color-neutral-muted:#313244;--color-accent-fg:#CBA6f7;--color-accent-emphasis:#CBA6f7;--color-attention-subtle:#BAC2DE;--color-danger-fg:red;}.light-code{display: none}.dark-code{display: block}}]]></style><g class="a2Fma2Fpbg=="><g class="shape" ><path d="M 184 249 H 355 C 379 249 379 286 379 290 C 379 294 379 331 355 331 H 184 C 160 331 160 294 160 290 C 160 286 160 249 184 249 Z" class=" stroke-B1 fill-N5" style="stroke-width:2;" /><path d="M 355 249 C 331 249 331 286 331 290 C 331 294 331 331 355 331" class=" stroke-B1 fill-N5" style="stroke-width:2;" /></g><text x="257.5" y="287.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="257.5" dy="0">sentra.incidents</tspan><tspan x="257.5" dy="18.5">sentra.responses</tspan></text></g><g class="d2Vi external"><g class="shape" ><rect x="833" y="12" width="106" height="66" class=" stroke-B2 fill-B6" style="stroke-width:2;stroke-dasharray:8.000000,7.892511;" /></g><text x="886" y="50.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">Web app</text></g><g class="aGFuZGxlcnM="><g class="shape" ><rect x="30" y="401" width="480" height="98" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="270" y="439.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="270" dy="0">Message handlers</tspan><tspan x="270" dy="17.666667">IncidentListHandler, IncidentEscalatedHandler,</tspan><tspan x="270" dy="17.666667">ResponseActionHeldHandler, ResponseActionExpiredHandler</tspan></text></g><g class="ZW5kcG9pbnRz"><g class="shape" ><rect x="627" y="249" width="204" height="82" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="729" y="287.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="729" dy="0">Minimal API endpoints</tspan><tspan x="729" dy="18.5">Sentra.Analyst.Host</tspan></text></g><g class="dXNlY2FzZXM="><g class="shape" ><rect x="530" y="413" width="399" height="82" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="729.5" y="451.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="729.5" dy="0">Use cases</tspan><tspan x="729.5" dy="18.5">ClaimEscalation, CloseEscalation, DecideApproval</tspan></text></g><g class="ZG9tYWlu"><g class="shape" ><rect x="12" y="629" width="340" height="82" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="182" y="667.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="182" dy="0">Aggregates</tspan><tspan x="182" dy="18.5">Incident, Escalation, HeldResponseAction</tspan></text></g><g class="ZGI="><g class="shape" ><path d="M 104 961 C 104 937 174 937 182 937 C 189 937 259 937 259 961 V 1031 C 259 1055 189 1055 182 1055 C 174 1055 104 1055 104 1031 V 961 Z" class=" stroke-B1 fill-AA4" style="stroke-width:2;" /><path d="M 104 961 C 104 985 174 985 182 985 C 189 985 259 985 259 961" class=" stroke-B1 fill-AA4" style="stroke-width:2;" /></g><text x="181.5" y="1013.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">schema analyst</text></g><g class="a2Fma2FvdXQ="><g class="shape" ><path d="M 680 791 H 978 C 1002 791 1002 821 1002 824 C 1002 827 1002 857 978 857 H 680 C 656 857 656 827 656 824 C 656 821 656 791 680 791 Z" class=" stroke-B1 fill-N5" style="stroke-width:2;" /><path d="M 978 791 C 954 791 954 821 954 824 C 954 827 954 857 978 857" class=" stroke-B1 fill-N5" style="stroke-width:2;" /></g><text x="817" y="829.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">EscalationClosed, ApprovalDecided</text></g><g class="YW5ub3VuY2Vy"><g class="shape" ><rect x="420" y="791" width="206" height="66" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="523" y="829.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px">IncidentListAnnouncer</text></g><g class="aHVi"><g class="shape" ><rect x="708" y="937" width="140" height="82" class=" stroke-B1 fill-B6" style="stroke-width:2;" /></g><text x="778" y="975.5" class="text-bold fill-N1" style="text-anchor:middle;font-size:16px"><tspan x="778" dy="0">IncidentsHub</tspan><tspan x="778" dy="18.5">SignalR</tspan></text></g><g class="KGthZmthaW4gLSZndDsgaGFuZGxlcnMpWzBd"><marker id="mk-d2-2541865885-3488378134" markerWidth="10" markerHeight="12" refX="7" refY="6" viewBox="0 0 10 12" orient="auto" markerUnits="userSpaceOnUse"> <polygon points="0,0 10,6 0,12" class="connection fill-B1" stroke-width="2" /> </marker><path d="M 270 333 L 270 397" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2541865885-3488378134)" mask="url(#d2-2541865885)" /></g><g class="KHdlYiAtJmd0OyBlbmRwb2ludHMpWzBd"><path d="M 868.375 80 L 868.375 108 S 868.375 118 858.375 118 L 739.666016 118 S 729.666016 118 729.666016 128 L 729.666016 245" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2541865885-3488378134)" mask="url(#d2-2541865885)" /><text x="754" y="124" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">HTTP</text></g><g class="KGVuZHBvaW50cyAtJmd0OyB1c2VjYXNlcylbMF0="><path d="M 729.666016 333 L 729.666016 409" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2541865885-3488378134)" mask="url(#d2-2541865885)" /></g><g class="KGhhbmRsZXJzIC0mZ3Q7IGRvbWFpbilbMF0="><path d="M 125.333 501 L 125.333 625" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2541865885-3488378134)" mask="url(#d2-2541865885)" /></g><g class="KHVzZWNhc2VzIC0mZ3Q7IGRvbWFpbilbMF0="><path d="M 629.916016 497 L 629.916016 529 S 629.916016 539 619.916016 539 L 248.666 539 S 238.666 539 238.666 549 L 238.666 625" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2541865885-3488378134)" mask="url(#d2-2541865885)" /></g><g class="KGRvbWFpbiAtJmd0OyBkYilbMF0="><path d="M 182 713 L 182 933" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2541865885-3488378134)" mask="url(#d2-2541865885)" /><text x="182" y="830" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">repositories</text></g><g class="KHVzZWNhc2VzIC0mZ3Q7IGthZmthb3V0KVswXQ=="><path d="M 829.413205 496.999998 L 829.005622 787.000004" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2541865885-3488378134)" mask="url(#d2-2541865885)" /><text x="829.5" y="649" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">outbox</text></g><g class="KGhhbmRsZXJzIC0mZ3Q7IGFubm91bmNlcilbMF0="><path d="M 415 501 L 415 741 S 415 751 425 751 L 479.458008 751 S 489.458008 751 489.458008 761 L 489.458008 787" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2541865885-3488378134)" mask="url(#d2-2541865885)" /><text x="415" y="688" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">after commit</text></g><g class="KHVzZWNhc2VzIC0mZ3Q7IGFubm91bmNlcilbMF0="><path d="M 729.666016 497 L 729.666016 741 S 729.666016 751 719.666016 751 L 568.125 751 S 558.125 751 558.125 761 L 558.125 787" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2541865885-3488378134)" mask="url(#d2-2541865885)" /><text x="730" y="734" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">after commit</text></g><g class="KGFubm91bmNlciAtJmd0OyBodWIpWzBd"><path d="M 523.791016 859 L 523.791016 887 S 523.791016 897 533.791016 897 L 744.958008 897 S 754.958008 897 754.958008 907 L 754.958008 933" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2541865885-3488378134)" mask="url(#d2-2541865885)" /></g><g class="KGh1YiAtJmd0OyB3ZWIpWzBd"><path d="M 801.625 935 L 801.625 907 S 801.625 897 811.625 897 L 1032.416016 897 S 1042.416016 897 1042.416016 887 L 1042.416016 128 S 1042.416016 118 1032.416016 118 L 913.708008 118 S 903.708008 118 903.708008 108 L 903.708008 82" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-2541865885-3488378134)" mask="url(#d2-2541865885)" /><text x="1042.5" y="564" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">incident facts</text></g><mask id="d2-2541865885" maskUnits="userSpaceOnUse" x="-19" y="-19" width="1136" height="1105">
+<rect x="-19" y="-19" width="1136" height="1105" fill="white"></rect>
+<rect x="734" y="108" width="40" height="21" fill="black"></rect>
+<rect x="141" y="814" width="82" height="21" fill="black"></rect>
+<rect x="804" y="633" width="51" height="21" fill="black"></rect>
+<rect x="370" y="672" width="90" height="21" fill="black"></rect>
+<rect x="685" y="718" width="90" height="21" fill="black"></rect>
+<rect x="996" y="548" width="93" height="21" fill="black"></rect>
+</mask></svg></svg>
+<figcaption>Figure 1. Two ways in: messages from Kafka and HTTP requests from the web app. Both end in an aggregate and the <code>analyst</code> schema.</figcaption>
+</figure>
+<p>This is the one module with both kinds of use case, and the code names them differently:</p>
+<ul>
+  <li>A <b>handler</b> (<code>...Handler</code>, method <code>Handle</code>) reacts to a message. Wolverine finds and calls it.</li>
+  <li>A <b>use case</b> (<code>...UseCase</code>, method <code>ExecuteAsync</code>) is called by an endpoint and returns an answer the endpoint turns into HTTP (ADR 0012).</li>
+</ul>
+
+<h2>Three aggregates</h2>
+<div class="table"><table>
+  <thead><tr><th>Aggregate</th><th>Created when</th><th>Methods</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td><code>Escalation</code></td><td><code>IncidentEscalated</code> arrives</td><td><code>Claim(analyst)</code>, <code>Close(analyst, outcome)</code></td><td>One analyst holds it. Only the analyst who claimed it can close it. Closing raises <code>EscalationClosed</code>.</td></tr>
+    <tr><td><code>HeldResponseAction</code></td><td><code>ResponseActionHeld</code> arrives</td><td><code>Decide(decision, analyst)</code>, <code>Expire(at)</code></td><td>This module's view of an action waiting for approval. Deciding raises <code>ApprovalDecided</code>. The action itself lives in the Response module.</td></tr>
+    <tr><td><code>Incident</code></td><td>The first fact about an incident arrives</td><td><code>RecordVerdict(...)</code>, <code>Resolve(at)</code></td><td>A small row for the incident list, built from <code>IncidentOpened</code>, <code>IncidentTriaged</code> and <code>IncidentAutoResolved</code>. A read model (ADR 0018).</td></tr>
+  </tbody>
+</table></div>
+<div class="note"><b>Why does the Analyst module store data another module already has?</b> Because modules do not query each other. The Analyst API cannot ask the Pipeline Worker for incidents, so it keeps what it needs from the messages it receives. The copies can lag by the time a message takes to arrive, never more. This is the trade made by choosing messages between modules.</div>
+
+<h2>The HTTP API</h2>
+<p>Endpoints are minimal APIs grouped per feature in <code>Sentra.Analyst.Host</code>, each returning <code>TypedResults</code>.</p>
+<div class="table"><table>
+  <thead><tr><th>Request</th><th>File</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>GET /tenants/{tenantId}/incidents</code></td><td><code>IncidentEndpoints.cs</code></td><td>The newest 100 incidents of a tenant with state, verdict, confidence and outcome.</td></tr>
+    <tr><td><code>GET /tenants/{tenantId}/escalations</code></td><td><code>EscalationEndpoints.cs</code></td><td>The tenant's open escalations with reasons and who claimed them.</td></tr>
+    <tr><td><code>POST .../escalations/{id}/claim</code></td><td><code>EscalationWorkEndpoints.cs</code></td><td>Body <code>{ analyst }</code>. Calls <code>ClaimEscalationUseCase</code>.</td></tr>
+    <tr><td><code>POST .../escalations/{id}/close</code></td><td><code>EscalationWorkEndpoints.cs</code></td><td>Body <code>{ analyst, outcome }</code> with outcome <code>true-positive</code> or <code>false-positive</code>. Calls <code>CloseEscalationUseCase</code>.</td></tr>
+    <tr><td><code>GET /tenants/{tenantId}/response-actions</code></td><td><code>ApprovalEndpoints.cs</code></td><td>The held actions still awaiting a decision, longest-waiting first.</td></tr>
+    <tr><td><code>POST .../response-actions/{id}/approve</code><br><code>POST .../response-actions/{id}/reject</code></td><td><code>ApprovalDecisionEndpoints.cs</code></td><td>Body <code>{ analyst }</code>. Calls <code>DecideApprovalUseCase</code>.</td></tr>
+    <tr><td><code>GET /dead-letters</code><br><code>POST /dead-letters/{id}/replay</code></td><td><code>DeadLetterEndpoints.cs</code> in the shared <code>Sentra.DeadLetters</code></td><td>Lists the messages this host set aside, and replays one, for an operator only. Every host that listens to Kafka maps the same endpoints (ADR 0013, 0026).</td></tr>
+    <tr><td><code>/hubs/incidents</code></td><td><code>IncidentsHub.cs</code></td><td>The SignalR hub for the live incident list.</td></tr>
+    <tr><td><code>GET /openapi/v1.json</code></td><td>service defaults</td><td>The API description the web app's types are generated from.</td></tr>
+  </tbody>
+</table></div>
+<h3>How an endpoint answers</h3>
+<div class="table"><table>
+  <thead><tr><th>Status</th><th>When</th></tr></thead>
+  <tbody>
+    <tr><td>204 No Content</td><td>The claim, close or decision was applied.</td></tr>
+    <tr><td>400 with a validation problem</td><td>The tenant id, analyst or outcome is missing or malformed (<code>RequestRules.cs</code>).</td></tr>
+    <tr><td>404 Not Found</td><td>This tenant has no such escalation or action.</td></tr>
+    <tr><td>409 Conflict with a problem body</td><td>The domain refused: already claimed by someone else, already closed, already decided, expired (<code>Refusals.cs</code>).</td></tr>
+  </tbody>
+</table></div>
+<p>Every route needs an Entra ID access token whose app roles name the tenant in the path (<code>tenant:contoso</code>); the dead letters need the <code>operator</code> role (ADR 0024). The analyst's name still travels in the request body: the token decides which tenant, not who the analyst is. A local run turns sign-in off with <code>Authentication:Enabled=false</code>.</p>
+
+<h2>Two analysts at once</h2>
+<p>Two analysts can click "claim" on the same escalation in the same second. The use cases handle it without a lock. Read <code>ClaimEscalationUseCase</code>:</p>
+<ol>
+  <li>Load the escalation and call <code>escalation.Claim(analyst)</code>.</li>
+  <li><code>unitOfWork.TryCommitAsync</code> saves. If the <code>version</code> moved since the read, it returns false instead of throwing.</li>
+  <li>On false: reload the escalation and ask it again. The second answer is now truthful: "already claimed by Dana", or "claimed" if it was this analyst's own double-click.</li>
+</ol>
+<p><code>CloseEscalationUseCase</code> and <code>DecideApprovalUseCase</code> follow the same three steps. Here the conflict is an expected outcome with a proper answer for the user, which is why the Analyst module catches the concurrency exception itself, while the worker modules let the message be retried.</p>
+
+<h2>The approval round trip</h2>
+<figure class="diagram" data-d2="diagrams/approval-roundtrip.d2">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-d2-version="v0.9.0" preserveAspectRatio="xMinYMin meet" viewBox="0 0 966 1454"><svg class="d2-3443788669 d2-svg" width="966" height="1454" viewBox="-19 21 966 1454"><style type="text/css"><![CDATA[
+.d2-3443788669 .text {
+	font-family: "d2-3443788669-font-regular";
+}
+@font-face {
+	font-family: d2-3443788669-font-regular;
+	src: url("data:application/font-woff;base64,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");
+}
+.d2-3443788669 .text-italic {
+	font-family: "d2-3443788669-font-italic";
+}
+@font-face {
+	font-family: d2-3443788669-font-italic;
+	src: url("data:application/font-woff;base64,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");
+}]]></style><style type="text/css"><![CDATA[.shape {
+  shape-rendering: geometricPrecision;
+  stroke-linejoin: round;
+}
+.connection {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.blend {
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+}
+
+		.d2-3443788669 .fill-N1{fill:#0A0F25;}
+		.d2-3443788669 .fill-N2{fill:#676C7E;}
+		.d2-3443788669 .fill-N7{fill:#FFFFFF;}
+		.d2-3443788669 .fill-B1{fill:#0D32B2;}
+		.d2-3443788669 .fill-B5{fill:#EDF0FD;}
+		.d2-3443788669 .stroke-B1{stroke:#0D32B2;}
+		.d2-3443788669 .stroke-B2{stroke:#0D32B2;}.appendix text.text{fill:#0A0F25}.md{--color-fg-default:#0A0F25;--color-fg-muted:#676C7E;--color-fg-subtle:#9499AB;--color-canvas-default:#FFFFFF;--color-canvas-subtle:#EEF1F8;--color-border-default:#0D32B2;--color-border-muted:#0D32B2;--color-neutral-muted:#EEF1F8;--color-accent-fg:#0D32B2;--color-accent-emphasis:#0D32B2;--color-attention-subtle:#676C7E;--color-danger-fg:red;}.light-code{display: block}.dark-code{display: none}@media screen and (prefers-color-scheme:dark){
+		.d2-3443788669 .fill-N1{fill:#CDD6F4;}
+		.d2-3443788669 .fill-N2{fill:#BAC2DE;}
+		.d2-3443788669 .fill-N7{fill:#1E1E2E;}
+		.d2-3443788669 .fill-B1{fill:#CBA6f7;}
+		.d2-3443788669 .fill-B5{fill:#45475A;}
+		.d2-3443788669 .stroke-B1{stroke:#CBA6f7;}
+		.d2-3443788669 .stroke-B2{stroke:#CBA6f7;}.appendix text.text{fill:#CDD6F4}.md{--color-fg-default:#CDD6F4;--color-fg-muted:#BAC2DE;--color-fg-subtle:#A6ADC8;--color-canvas-default:#1E1E2E;--color-canvas-subtle:#313244;--color-border-default:#CBA6f7;--color-border-muted:#CBA6f7;--color-neutral-muted:#313244;--color-accent-fg:#CBA6f7;--color-accent-emphasis:#CBA6f7;--color-attention-subtle:#BAC2DE;--color-danger-fg:red;}.light-code{display: none}.dark-code{display: block}}]]></style><g class="cmVzcG9uc2U="><g class="shape" ><rect x="12" y="52" width="161" height="66" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="92.5" y="90.5" class="text fill-N1" style="text-anchor:middle;font-size:16px">Response Worker</text></g><g class="cmVzcG9uc2Vz"><g class="shape" ><rect x="239" y="52" width="160" height="66" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="319" y="90.5" class="text fill-N1" style="text-anchor:middle;font-size:16px">sentra.responses</text></g><g class="YW5hbHlzdA=="><g class="shape" ><rect x="453" y="52" width="119" height="66" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="512.5" y="90.5" class="text fill-N1" style="text-anchor:middle;font-size:16px">Analyst API</text></g><g class="d2Vi"><g class="shape" ><rect x="664" y="52" width="100" height="66" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="714" y="90.5" class="text fill-N1" style="text-anchor:middle;font-size:16px">Analyst</text></g><g class="ZXhlY3V0b3I="><g class="shape" ><rect x="812" y="52" width="104" height="66" class=" stroke-B1 fill-B5" style="stroke-width:2;" /></g><text x="864" y="90.5" class="text fill-N1" style="text-anchor:middle;font-size:16px">Executor</text></g><g class="KHJlc3BvbnNlIC0tIClbMF0="><path d="M 92.5 120 L 92.5 1443" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:12.000000,11.838767;" mask="url(#d2-3443788669)" /></g><g class="KHJlc3BvbnNlcyAtLSApWzBd"><path d="M 319 120 L 319 1443" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:12.000000,11.838767;" mask="url(#d2-3443788669)" /></g><g class="KGFuYWx5c3QgLS0gKVswXQ=="><path d="M 512.5 120 L 512.5 1443" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:12.000000,11.838767;" mask="url(#d2-3443788669)" /></g><g class="KHdlYiAtLSApWzBd"><path d="M 714 120 L 714 1443" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:12.000000,11.838767;" mask="url(#d2-3443788669)" /></g><g class="KGV4ZWN1dG9yIC0tIClbMF0="><path d="M 864 120 L 864 1443" fill="none" class="connection stroke-B2" style="stroke-width:2;stroke-dasharray:12.000000,11.838767;" mask="url(#d2-3443788669)" /></g><g class="KHJlc3BvbnNlIC0mZ3Q7IHJlc3BvbnNlKVswXQ=="><marker id="mk-d2-3443788669-3488378134" markerWidth="10" markerHeight="12" refX="7" refY="6" viewBox="0 0 10 12" orient="auto" markerUnits="userSpaceOnUse"> <polygon points="0,0 10,6 0,12" class="connection fill-B1" stroke-width="2" /> </marker><path d="M 94.5 188 L 195.5 188 S 205.5 188 205.5 198 L 205.5 233.5 S 205.5 243.5 195.5 243.5 L 96.5 243.5" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3443788669-3488378134)" mask="url(#d2-3443788669)" /><text x="206" y="213" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px"><tspan x="206" dy="0">hold action,</tspan><tspan x="206" dy="18.5">schedule ExpireResponseAction</tspan></text></g><g class="KHJlc3BvbnNlIC0mZ3Q7IHJlc3BvbnNlcylbMF0="><path d="M 94.5 323.5 L 315 323.5" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3443788669-3488378134)" mask="url(#d2-3443788669)" /><text x="206" y="329" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">ResponseActionHeld</text></g><g class="KHJlc3BvbnNlcyAtJmd0OyBhbmFseXN0KVswXQ=="><path d="M 321 413.5 L 508.5 413.5" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3443788669-3488378134)" mask="url(#d2-3443788669)" /><text x="416" y="419" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">ResponseActionHeld</text></g><g class="KGFuYWx5c3QgLSZndDsgYW5hbHlzdClbMF0="><path d="M 514.5 493.5 L 598 493.5 S 608 493.5 608 503.5 L 608 528.5 S 608 538.5 598 538.5 L 516.5 538.5" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3443788669-3488378134)" mask="url(#d2-3443788669)" /><text x="608.5" y="522" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">store HeldResponseAction</text></g><g class="KHdlYiAtJmd0OyBhbmFseXN0KVswXQ=="><path d="M 712 618.5 L 516.5 618.5" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3443788669-3488378134)" mask="url(#d2-3443788669)" /><text x="613.5" y="624" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">GET response-actions</text></g><g class="KHdlYiAtJmd0OyBhbmFseXN0KVsxXQ=="><path d="M 712 708.5 L 516.5 708.5" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3443788669-3488378134)" mask="url(#d2-3443788669)" /><text x="613.5" y="714" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">POST approve</text></g><g class="KGFuYWx5c3QgLSZndDsgcmVzcG9uc2VzKVswXQ=="><path d="M 510.5 798.5 L 323 798.5" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3443788669-3488378134)" mask="url(#d2-3443788669)" /><text x="415.5" y="804" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">ApprovalDecided</text></g><g class="KHJlc3BvbnNlcyAtJmd0OyByZXNwb25zZSlbMF0="><path d="M 317 888.5 L 96.5 888.5" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3443788669-3488378134)" mask="url(#d2-3443788669)" /><text x="205.5" y="894" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">ApprovalDecided</text></g><g class="KHJlc3BvbnNlIC0mZ3Q7IHJlc3BvbnNlKVsxXQ=="><path d="M 94.5 968.5 L 170 968.5 S 180 968.5 180 978.5 L 180 1014 S 180 1024 170 1024 L 96.5 1024" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3443788669-3488378134)" mask="url(#d2-3443788669)" /><text x="180.5" y="994" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px"><tspan x="180.5" dy="0">Approve, audit,</tspan><tspan x="180.5" dy="18.5">ExecuteResponseAction</tspan></text></g><g class="KHJlc3BvbnNlIC0mZ3Q7IHJlc3BvbnNlcylbMV0="><path d="M 94.5 1104 L 315 1104" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3443788669-3488378134)" mask="url(#d2-3443788669)" /><text x="206" y="1110" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">ResponseActionApproved</text></g><g class="KHJlc3BvbnNlIC0mZ3Q7IGV4ZWN1dG9yKVswXQ=="><path d="M 94.5 1194 L 860 1194" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3443788669-3488378134)" mask="url(#d2-3443788669)" /><text x="478.5" y="1200" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">ExecuteAsync</text></g><g class="KGV4ZWN1dG9yIC0mZ3Q7IHJlc3BvbnNlKVswXQ=="><path d="M 862 1284 L 96.5 1284" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3443788669-3488378134)" mask="url(#d2-3443788669)" /><text x="478.5" y="1290" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">carried out</text></g><g class="KHJlc3BvbnNlIC0mZ3Q7IHJlc3BvbnNlcylbMl0="><path d="M 94.5 1374 L 315 1374" fill="none" class="connection stroke-B1" style="stroke-width:2;" marker-end="url(#mk-d2-3443788669-3488378134)" mask="url(#d2-3443788669)" /><text x="206" y="1380" class="text-italic fill-N2" style="text-anchor:middle;font-size:16px">ResponseActionExecuted</text></g><mask id="d2-3443788669" maskUnits="userSpaceOnUse" x="-19" y="21" width="966" height="1454">
+<rect x="-19" y="21" width="966" height="1454" fill="white"></rect>
+<rect x="101" y="197" width="210" height="37" fill="black"></rect>
+<rect x="137" y="313" width="138" height="21" fill="black"></rect>
+<rect x="347" y="403" width="138" height="21" fill="black"></rect>
+<rect x="521" y="506" width="175" height="21" fill="black"></rect>
+<rect x="541" y="608" width="145" height="21" fill="black"></rect>
+<rect x="565" y="698" width="97" height="21" fill="black"></rect>
+<rect x="357" y="788" width="117" height="21" fill="black"></rect>
+<rect x="147" y="878" width="117" height="21" fill="black"></rect>
+<rect x="101" y="978" width="159" height="37" fill="black"></rect>
+<rect x="121" y="1094" width="170" height="21" fill="black"></rect>
+<rect x="432" y="1184" width="93" height="21" fill="black"></rect>
+<rect x="440" y="1274" width="77" height="21" fill="black"></rect>
+<rect x="122" y="1364" width="168" height="21" fill="black"></rect>
+</mask></svg></svg>
+<figcaption>Figure 2. A held action goes to the Analyst module and comes back as a decision. Two modules, two rows, kept in step by messages.</figcaption>
+</figure>
+<p>Both modules guard the same rule, "decided once, and not after expiry", each on its own row. The Response module's row is the truth: if an analyst's decision and the timeout cross on the wire, the Response Worker applies whichever reached it first and the late one changes nothing.</p>
+
+<h2>The live incident list</h2>
+<p>The incident list is a query, <code>IIncidentList</code>, implemented in <code>Persistence/IncidentList.cs</code>. It reads the tenant's newest incident rows and joins their escalations in memory to work out a state for each: <b>Open</b>, <b>AutoResolved</b>, <b>Escalated</b> or <b>Closed</b> (<code>ListedIncident.StateOf</code>).</p>
+<p>Keeping it live takes three small parts:</p>
+<ul>
+  <li><code>IncidentListAnnouncer</code> (Application): after a handler or use case has committed a change that shows in the list, it reads the incident's current list entry and passes it to the port <code>IIncidentListeners</code>. A failure here is logged and swallowed: the change is already stored, and telling browsers must not fail the message.</li>
+  <li><code>SignalRIncidentListeners</code> (Host): sends each fact, named as between modules (<code>IncidentOpened</code>, <code>IncidentTriaged</code>, ...), with the incident as listed, to the SignalR group named after the tenant.</li>
+  <li><code>IncidentsHub.WatchTenant(tenantId)</code>: a browser calls it to join one tenant's group, leaving the group it watched before.</li>
+</ul>
+
+<h2>The web app</h2>
+<p><code>src/Sentra.Web</code> is a React 19 app built with Vite (ADR 0019). It is small on purpose. What it looks like and what you can do with it is in the next chapter, <a href="web-app.html">The web app</a>; this section is about its code.</p>
+<div class="table"><table>
+  <thead><tr><th>Path</th><th>What it holds</th></tr></thead>
+  <tbody>
+    <tr><td><code>src/App.tsx</code>, <code>AppHeader.tsx</code></td><td>The page: the header with tenant picker and screen links, and the screen the address names, mounted afresh for each tenant.</td></tr>
+    <tr><td><code>src/navigation/</code></td><td>The screens and their addresses (<code>#/</code>, <code>#/incidents/{id}</code>, <code>#/approvals</code>).</td></tr>
+    <tr><td><code>src/services.ts</code></td><td>Everything the app needs from outside the page (two API clients, the two feeds, the start of a scenario run, the clock), bundled so tests can hand in fakes.</td></tr>
+    <tr><td><code>src/api/clients.ts</code></td><td>Typed clients (<code>openapi-fetch</code>) for the Ingestion and Analyst APIs.</td></tr>
+    <tr><td><code>src/api/generated/</code></td><td>TypeScript types generated from <code>openapi/ingestion.json</code> and <code>openapi/analyst.json</code> by <code>npm run generate</code>, which runs before dev, build and test.</td></tr>
+    <tr><td><code>src/live/</code></td><td>What both live screens share: <code>feed.ts</code> (a SignalR connection to one hub), <code>hubMessages.json</code> (the message names it listens for, which the .NET tests check against the hubs), <code>liveList.ts</code> (load, then apply changes) and <code>useLiveList.ts</code>.</td></tr>
+    <tr><td><code>src/incidents/</code></td><td>The incident list and an opened incident: <code>Incidents.tsx</code> picks one, <code>liveIncidentList.ts</code> says how the list is loaded and changed, <code>IncidentTable.tsx</code> and <code>IncidentDetailView.tsx</code> show them.</td></tr>
+    <tr><td><code>src/approvals/</code></td><td>The approvals screen: the held actions with a countdown, and <code>useDecisions.ts</code>, which keeps whether a decision is being sent, was sent, was refused or went unanswered.</td></tr>
+    <tr><td><code>src/scenarios/</code></td><td>The scenario panel: posts the same example alerts as the simulator. Each run gets its own id, so its alerts count as new.</td></tr>
+    <tr><td><code>vite.config.ts</code></td><td>The dev server proxies <code>/api/ingestion</code> and <code>/api/analyst</code> (WebSockets included) to the two APIs, whose addresses Aspire provides. One origin for the browser, so no CORS.</td></tr>
+  </tbody>
+</table></div>
+<p><code>live/liveList.ts</code> shows how list and feed work together: every time the feed has joined, also after a dropped connection, it loads the full list over HTTP, and it applies changes that were told while the list was on its way on top of it, so nothing is lost in the gap.</p>
+<div class="note">The OpenAPI files in <code>src/Sentra.Web/openapi/</code> are snapshots. <code>OpenApiTests</code> in the Analyst and Ingestion test projects fail when an API's real description differs from its snapshot, which is your reminder to refresh it when you change an endpoint: run the tests once with the environment variable <code>SENTRA_UPDATE_OPENAPI=1</code> and they write the snapshot anew.</div>
+<nav class="pager" aria-label="Previous and next chapter"><a class="prev" href="response.html"><small>Previous</small>Response module</a><a class="next" href="web-app.html"><small>Next</small>The web app</a></nav>
+</main>
+</div>
+
+<script type="module">
+  // Contents: one link per section heading, with the section in view highlighted.
+  const toc = document.querySelector('.toc');
+  const links = new Map();
+  for (const h of document.querySelectorAll('main h2')) {
+    h.id ||= h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.textContent = h.textContent;
+    toc.append(a);
+    links.set(h, a);
+  }
+  const spy = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      for (const a of links.values()) a.classList.remove('active');
+      links.get(e.target).classList.add('active');
+    }
+  }, { rootMargin: '0px 0px -75% 0px' });
+  for (const h of links.keys()) spy.observe(h);
+
+  for (const figure of document.querySelectorAll('figure.diagram')) {
+    const svg = figure.querySelector('svg');
+    if (svg) mountViewer(figure, svg);
+  }
+
+  // Wraps an SVG in a viewer: pan (drag, arrow keys), zoom (wheel, pinch, buttons, + and -), fit (0, double-click), expand (f, Esc).
+  // A click without dragging goes through to the diagram, so linked shapes open their page.
+  function mountViewer(figure, svg) {
+    const box = svg.viewBox && svg.viewBox.baseVal;
+    const w = box && box.width ? box.width : svg.getBoundingClientRect().width;
+    const h = box && box.height ? box.height : svg.getBoundingClientRect().height;
+    svg.removeAttribute('style');
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+
+    const view = document.createElement('div');
+    view.className = 'diagram-view';
+    view.tabIndex = 0;
+    view.setAttribute('role', 'group');
+    view.setAttribute('aria-label', 'Diagram. Drag to pan, scroll to zoom, plus and minus to zoom, zero to fit, F to expand.');
+    const stage = document.createElement('div');
+    stage.className = 'diagram-stage';
+    svg.replaceWith(view);
+    stage.append(svg);
+
+    const tools = document.createElement('div');
+    tools.className = 'diagram-tools';
+    const button = (label, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.title = title; b.setAttribute('aria-label', title);
+      b.addEventListener('click', fn);
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('dblclick', e => e.stopPropagation());
+      tools.append(b);
+      return b;
+    };
+    const hint = document.createElement('div');
+    hint.className = 'diagram-hint';
+    hint.textContent = svg.querySelector('a') ? 'click a part to open it · drag to pan · scroll to zoom' : 'drag to pan · scroll to zoom';
+    view.append(stage, tools, hint);
+    // The frame takes the diagram's shape, so a tall diagram is not shrunk into a short box.
+    const ideal = h * Math.min(1, (view.clientWidth - 48) / w) + 110;
+    view.style.setProperty('--frame-height', Math.round(Math.min(Math.max(ideal, 340), 1200)) + 'px');
+
+    const MIN = 0.1, MAX = 8;
+    let scale = 1, x = 0, y = 0;
+    const apply = () => { stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
+    const zoomAt = (cx, cy, factor) => {
+      const next = Math.min(MAX, Math.max(MIN, scale * factor));
+      x = cx - (cx - x) * (next / scale);
+      y = cy - (cy - y) * (next / scale);
+      scale = next;
+      apply();
+    };
+    const centre = () => [view.clientWidth / 2, view.clientHeight / 2];
+    const fit = () => {
+      scale = Math.min(view.clientWidth / w, view.clientHeight / h, 1.5) * 0.92;
+      x = (view.clientWidth - w * scale) / 2;
+      y = (view.clientHeight - h * scale) / 2;
+      apply();
+    };
+    const setFull = on => {
+      figure.classList.toggle('is-full', on);
+      full.textContent = on ? 'Close' : 'Expand';
+      document.documentElement.style.overflow = on ? 'hidden' : '';
+      if (on) view.focus();
+    };
+
+    button('−', 'Zoom out', () => zoomAt(...centre(), 0.8));
+    button('+', 'Zoom in', () => zoomAt(...centre(), 1.25));
+    button('Fit', 'Fit to view', fit);
+    const full = button('Expand', 'Expand to full window', () => setFull(!figure.classList.contains('is-full')));
+
+    view.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = view.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
+
+    const pointers = new Map();
+    let pinch = 0, start = [0, 0], moved = false;
+    view.addEventListener('pointerdown', e => {
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      start = [e.clientX, e.clientY];
+      moved = false;
+    });
+    view.addEventListener('pointermove', e => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      if (!moved && pointers.size === 1 && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) return;
+      if (!moved) { moved = true; view.setPointerCapture(e.pointerId); view.classList.add('dragging'); }
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pointers.size === 1) {
+        x += e.clientX - prev[0]; y += e.clientY - prev[1]; apply();
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const r = view.getBoundingClientRect();
+        if (pinch) zoomAt((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top, dist / pinch);
+        pinch = dist;
+      }
+    });
+    const release = e => {
+      pointers.delete(e.pointerId);
+      pinch = 0;
+      if (!pointers.size) view.classList.remove('dragging');
+    };
+    view.addEventListener('pointerup', release);
+    view.addEventListener('pointercancel', release);
+    view.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
+    view.addEventListener('dblclick', e => { if (!e.target.closest('a')) fit(); });
+
+    view.addEventListener('keydown', e => {
+      const step = 60;
+      const keys = {
+        '+': () => zoomAt(...centre(), 1.25), '=': () => zoomAt(...centre(), 1.25),
+        '-': () => zoomAt(...centre(), 0.8), '0': fit,
+        f: () => setFull(!figure.classList.contains('is-full')),
+        Escape: () => setFull(false),
+        ArrowLeft: () => { x += step; apply(); }, ArrowRight: () => { x -= step; apply(); },
+        ArrowUp: () => { y += step; apply(); }, ArrowDown: () => { y -= step; apply(); },
+      };
+      if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+    });
+
+    new ResizeObserver(fit).observe(view);
+    fit();
+  }
+</script>
+</body>
+</html>

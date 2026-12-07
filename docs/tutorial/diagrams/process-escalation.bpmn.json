@@ -1,0 +1,42 @@
+{
+  "lanes": [
+    { "id": "pipeline", "label": "Pipeline\nWorker", "rows": 1 },
+    { "id": "api", "label": "Analyst API", "rows": 2 },
+    { "id": "analyst", "label": "Analyst", "rows": 1, "external": true }
+  ],
+  "nodes": [
+    { "id": "p_record", "lane": "pipeline", "col": 0, "type": "task", "label": "Record a\nsuspicious verdict" },
+    { "id": "p_end", "lane": "pipeline", "col": 1, "type": "message-end", "label": "IncidentEscalated" },
+
+    { "id": "a_start", "lane": "api", "col": 1, "type": "message-start", "label": "IncidentEscalated" },
+    { "id": "a_known", "lane": "api", "col": 2, "type": "gateway", "label": "Escalation for this\nincident exists?" },
+    { "id": "a_dup", "lane": "api", "col": 2, "row": 1, "type": "end", "label": "Duplicate ignored" },
+    { "id": "a_open", "lane": "api", "col": 3, "type": "task", "label": "Open escalation;\ntell browsers\n(SignalR)" },
+    { "id": "a_claim", "lane": "api", "col": 5, "type": "task", "label": "Escalation.Claim\n(first analyst wins)" },
+    { "id": "a_close", "lane": "api", "col": 7, "type": "task", "label": "Escalation.Close;\nEscalationClosed\ninto the outbox" },
+    { "id": "a_end", "lane": "api", "col": 8, "type": "message-end", "label": "EscalationClosed" },
+
+    { "id": "h_start", "lane": "analyst", "col": 3, "type": "message-start", "label": "Escalation listed" },
+    { "id": "h_claim", "lane": "analyst", "col": 4, "type": "task", "label": "Claim the\nescalation" },
+    { "id": "h_work", "lane": "analyst", "col": 5, "type": "task", "label": "Investigate" },
+    { "id": "h_close", "lane": "analyst", "col": 6, "type": "task", "label": "Close as true or\nfalse positive" },
+    { "id": "h_end", "lane": "analyst", "col": 8, "type": "end", "label": "Done" }
+  ],
+  "flows": [
+    { "from": "p_record", "to": "p_end" },
+    { "from": "p_end", "to": "a_start", "label": "sentra.incidents" },
+    { "from": "a_start", "to": "a_known" },
+    { "from": "a_known", "to": "a_open", "label": "no" },
+    { "from": "a_known", "to": "a_dup", "label": "yes" },
+    { "from": "a_open", "to": "h_start", "label": "SignalR push" },
+    { "from": "a_open", "to": "a_claim" },
+    { "from": "h_start", "to": "h_claim" },
+    { "from": "h_claim", "to": "a_claim", "label": "POST .../claim" },
+    { "from": "h_claim", "to": "h_work" },
+    { "from": "h_work", "to": "h_close" },
+    { "from": "a_claim", "to": "a_close" },
+    { "from": "h_close", "to": "a_close", "label": "POST .../close" },
+    { "from": "a_close", "to": "a_end" },
+    { "from": "h_close", "to": "h_end" }
+  ]
+}

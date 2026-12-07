@@ -1,0 +1,99 @@
+<!--
+title: Analyst module and the web app
+order: 7
+summary: The API analysts work through, the live incident list over SignalR, and the React app on top.
+-->
+<p class="lead">The Analyst module is where humans meet the pipeline. It listens to what the other modules announce, keeps its own copy of what an analyst needs to see, and offers an HTTP API to list work, claim and close escalations, and approve or reject held response actions. It also pushes every change of the incident list to open browsers. The React app in <code>src/Sentra.Web</code> sits on top of it.</p>
+
+<h2>The parts</h2>
+<figure class="diagram" data-d2="diagrams/analyst-structure.d2">
+  <figcaption>Figure 1. Two ways in: messages from Kafka and HTTP requests from the web app. Both end in an aggregate and the <code>analyst</code> schema.</figcaption>
+</figure>
+<p>This is the one module with both kinds of use case, and the code names them differently:</p>
+<ul>
+  <li>A <b>handler</b> (<code>...Handler</code>, method <code>Handle</code>) reacts to a message. Wolverine finds and calls it.</li>
+  <li>A <b>use case</b> (<code>...UseCase</code>, method <code>ExecuteAsync</code>) is called by an endpoint and returns an answer the endpoint turns into HTTP (ADR 0012).</li>
+</ul>
+
+<h2>Three aggregates</h2>
+<div class="table"><table>
+  <thead><tr><th>Aggregate</th><th>Created when</th><th>Methods</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td><code>Escalation</code></td><td><code>IncidentEscalated</code> arrives</td><td><code>Claim(analyst)</code>, <code>Close(analyst, outcome)</code></td><td>One analyst holds it. Only the analyst who claimed it can close it. Closing raises <code>EscalationClosed</code>.</td></tr>
+    <tr><td><code>HeldResponseAction</code></td><td><code>ResponseActionHeld</code> arrives</td><td><code>Decide(decision, analyst)</code>, <code>Expire(at)</code></td><td>This module's view of an action waiting for approval. Deciding raises <code>ApprovalDecided</code>. The action itself lives in the Response module.</td></tr>
+    <tr><td><code>Incident</code></td><td>The first fact about an incident arrives</td><td><code>RecordVerdict(...)</code>, <code>Resolve(at)</code></td><td>A small row for the incident list, built from <code>IncidentOpened</code>, <code>IncidentTriaged</code> and <code>IncidentAutoResolved</code>. A read model (ADR 0018).</td></tr>
+  </tbody>
+</table></div>
+<div class="note"><b>Why does the Analyst module store data another module already has?</b> Because modules do not query each other. The Analyst API cannot ask the Pipeline Worker for incidents, so it keeps what it needs from the messages it receives. The copies can lag by the time a message takes to arrive, never more. This is the trade made by choosing messages between modules.</div>
+
+<h2>The HTTP API</h2>
+<p>Endpoints are minimal APIs grouped per feature in <code>Sentra.Analyst.Host</code>, each returning <code>TypedResults</code>.</p>
+<div class="table"><table>
+  <thead><tr><th>Request</th><th>File</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>GET /tenants/{tenantId}/incidents</code></td><td><code>IncidentEndpoints.cs</code></td><td>The newest 100 incidents of a tenant with state, verdict, confidence and outcome.</td></tr>
+    <tr><td><code>GET /tenants/{tenantId}/escalations</code></td><td><code>EscalationEndpoints.cs</code></td><td>The tenant's open escalations with reasons and who claimed them.</td></tr>
+    <tr><td><code>POST .../escalations/{id}/claim</code></td><td><code>EscalationWorkEndpoints.cs</code></td><td>Body <code>{ analyst }</code>. Calls <code>ClaimEscalationUseCase</code>.</td></tr>
+    <tr><td><code>POST .../escalations/{id}/close</code></td><td><code>EscalationWorkEndpoints.cs</code></td><td>Body <code>{ analyst, outcome }</code> with outcome <code>true-positive</code> or <code>false-positive</code>. Calls <code>CloseEscalationUseCase</code>.</td></tr>
+    <tr><td><code>GET /tenants/{tenantId}/response-actions</code></td><td><code>ApprovalEndpoints.cs</code></td><td>The held actions still awaiting a decision, longest-waiting first.</td></tr>
+    <tr><td><code>POST .../response-actions/{id}/approve</code><br><code>POST .../response-actions/{id}/reject</code></td><td><code>ApprovalDecisionEndpoints.cs</code></td><td>Body <code>{ analyst }</code>. Calls <code>DecideApprovalUseCase</code>.</td></tr>
+    <tr><td><code>GET /dead-letters</code><br><code>POST /dead-letters/{id}/replay</code></td><td><code>DeadLetterEndpoints.cs</code> in the shared <code>Sentra.DeadLetters</code></td><td>Lists the messages this host set aside, and replays one, for an operator only. Every host that listens to Kafka maps the same endpoints (ADR 0013, 0026).</td></tr>
+    <tr><td><code>/hubs/incidents</code></td><td><code>IncidentsHub.cs</code></td><td>The SignalR hub for the live incident list.</td></tr>
+    <tr><td><code>GET /openapi/v1.json</code></td><td>service defaults</td><td>The API description the web app's types are generated from.</td></tr>
+  </tbody>
+</table></div>
+<h3>How an endpoint answers</h3>
+<div class="table"><table>
+  <thead><tr><th>Status</th><th>When</th></tr></thead>
+  <tbody>
+    <tr><td>204 No Content</td><td>The claim, close or decision was applied.</td></tr>
+    <tr><td>400 with a validation problem</td><td>The tenant id, analyst or outcome is missing or malformed (<code>RequestRules.cs</code>).</td></tr>
+    <tr><td>404 Not Found</td><td>This tenant has no such escalation or action.</td></tr>
+    <tr><td>409 Conflict with a problem body</td><td>The domain refused: already claimed by someone else, already closed, already decided, expired (<code>Refusals.cs</code>).</td></tr>
+  </tbody>
+</table></div>
+<p>Every route needs an Entra ID access token whose app roles name the tenant in the path (<code>tenant:contoso</code>); the dead letters need the <code>operator</code> role (ADR 0024). The analyst's name still travels in the request body: the token decides which tenant, not who the analyst is. A local run turns sign-in off with <code>Authentication:Enabled=false</code>.</p>
+
+<h2>Two analysts at once</h2>
+<p>Two analysts can click "claim" on the same escalation in the same second. The use cases handle it without a lock. Read <code>ClaimEscalationUseCase</code>:</p>
+<ol>
+  <li>Load the escalation and call <code>escalation.Claim(analyst)</code>.</li>
+  <li><code>unitOfWork.TryCommitAsync</code> saves. If the <code>version</code> moved since the read, it returns false instead of throwing.</li>
+  <li>On false: reload the escalation and ask it again. The second answer is now truthful: "already claimed by Dana", or "claimed" if it was this analyst's own double-click.</li>
+</ol>
+<p><code>CloseEscalationUseCase</code> and <code>DecideApprovalUseCase</code> follow the same three steps. Here the conflict is an expected outcome with a proper answer for the user, which is why the Analyst module catches the concurrency exception itself, while the worker modules let the message be retried.</p>
+
+<h2>The approval round trip</h2>
+<figure class="diagram" data-d2="diagrams/approval-roundtrip.d2">
+  <figcaption>Figure 2. A held action goes to the Analyst module and comes back as a decision. Two modules, two rows, kept in step by messages.</figcaption>
+</figure>
+<p>Both modules guard the same rule, "decided once, and not after expiry", each on its own row. The Response module's row is the truth: if an analyst's decision and the timeout cross on the wire, the Response Worker applies whichever reached it first and the late one changes nothing.</p>
+
+<h2>The live incident list</h2>
+<p>The incident list is a query, <code>IIncidentList</code>, implemented in <code>Persistence/IncidentList.cs</code>. It reads the tenant's newest incident rows and joins their escalations in memory to work out a state for each: <b>Open</b>, <b>AutoResolved</b>, <b>Escalated</b> or <b>Closed</b> (<code>ListedIncident.StateOf</code>).</p>
+<p>Keeping it live takes three small parts:</p>
+<ul>
+  <li><code>IncidentListAnnouncer</code> (Application): after a handler or use case has committed a change that shows in the list, it reads the incident's current list entry and passes it to the port <code>IIncidentListeners</code>. A failure here is logged and swallowed: the change is already stored, and telling browsers must not fail the message.</li>
+  <li><code>SignalRIncidentListeners</code> (Host): sends each fact, named as between modules (<code>IncidentOpened</code>, <code>IncidentTriaged</code>, ...), with the incident as listed, to the SignalR group named after the tenant.</li>
+  <li><code>IncidentsHub.WatchTenant(tenantId)</code>: a browser calls it to join one tenant's group, leaving the group it watched before.</li>
+</ul>
+
+<h2>The web app</h2>
+<p><code>src/Sentra.Web</code> is a React 19 app built with Vite (ADR 0019). It is small on purpose. What it looks like and what you can do with it is in the next chapter, <a href="web-app.html">The web app</a>; this section is about its code.</p>
+<div class="table"><table>
+  <thead><tr><th>Path</th><th>What it holds</th></tr></thead>
+  <tbody>
+    <tr><td><code>src/App.tsx</code>, <code>AppHeader.tsx</code></td><td>The page: the header with tenant picker and screen links, and the screen the address names, mounted afresh for each tenant.</td></tr>
+    <tr><td><code>src/navigation/</code></td><td>The screens and their addresses (<code>#/</code>, <code>#/incidents/{id}</code>, <code>#/approvals</code>).</td></tr>
+    <tr><td><code>src/services.ts</code></td><td>Everything the app needs from outside the page (two API clients, the two feeds, the start of a scenario run, the clock), bundled so tests can hand in fakes.</td></tr>
+    <tr><td><code>src/api/clients.ts</code></td><td>Typed clients (<code>openapi-fetch</code>) for the Ingestion and Analyst APIs.</td></tr>
+    <tr><td><code>src/api/generated/</code></td><td>TypeScript types generated from <code>openapi/ingestion.json</code> and <code>openapi/analyst.json</code> by <code>npm run generate</code>, which runs before dev, build and test.</td></tr>
+    <tr><td><code>src/live/</code></td><td>What both live screens share: <code>feed.ts</code> (a SignalR connection to one hub), <code>hubMessages.json</code> (the message names it listens for, which the .NET tests check against the hubs), <code>liveList.ts</code> (load, then apply changes) and <code>useLiveList.ts</code>.</td></tr>
+    <tr><td><code>src/incidents/</code></td><td>The incident list and an opened incident: <code>Incidents.tsx</code> picks one, <code>liveIncidentList.ts</code> says how the list is loaded and changed, <code>IncidentTable.tsx</code> and <code>IncidentDetailView.tsx</code> show them.</td></tr>
+    <tr><td><code>src/approvals/</code></td><td>The approvals screen: the held actions with a countdown, and <code>useDecisions.ts</code>, which keeps whether a decision is being sent, was sent, was refused or went unanswered.</td></tr>
+    <tr><td><code>src/scenarios/</code></td><td>The scenario panel: posts the same example alerts as the simulator. Each run gets its own id, so its alerts count as new.</td></tr>
+    <tr><td><code>vite.config.ts</code></td><td>The dev server proxies <code>/api/ingestion</code> and <code>/api/analyst</code> (WebSockets included) to the two APIs, whose addresses Aspire provides. One origin for the browser, so no CORS.</td></tr>
+  </tbody>
+</table></div>
+<p><code>live/liveList.ts</code> shows how list and feed work together: every time the feed has joined, also after a dropped connection, it loads the full list over HTTP, and it applies changes that were told while the list was on its way on top of it, so nothing is lost in the gap.</p>
+<div class="note">The OpenAPI files in <code>src/Sentra.Web/openapi/</code> are snapshots. <code>OpenApiTests</code> in the Analyst and Ingestion test projects fail when an API's real description differs from its snapshot, which is your reminder to refresh it when you change an endpoint: run the tests once with the environment variable <code>SENTRA_UPDATE_OPENAPI=1</code> and they write the snapshot anew.</div>

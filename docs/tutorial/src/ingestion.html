@@ -1,0 +1,67 @@
+<!--
+title: Ingestion module
+order: 4
+summary: The front door: one endpoint that stores an alert and announces it, exactly once.
+-->
+<p class="lead">Ingestion is the front door. It has one endpoint, one table and one outgoing message. Its whole job is to make sure an alert a tenant sent is stored and announced, and that the same alert sent twice is announced only once. It is the smallest module, which makes it the best place to see the building blocks every other module uses.</p>
+
+<h2>The files</h2>
+<div class="table"><table>
+  <thead><tr><th>File</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>Program.cs</code></td><td>The composition root: telemetry, validation, the <code>DbContext</code>, Wolverine, the endpoint, and the migration at startup.</td></tr>
+    <tr><td><code>Alerts/AlertEndpoints.cs</code></td><td>Maps <code>POST /tenants/{tenantId}/alerts</code> and turns the handler's answer into 202 or 200.</td></tr>
+    <tr><td><code>Alerts/PostAlertRequest.cs</code></td><td>The request body with its validation attributes: severity is one of low, medium, high, critical; entity kind is user or device.</td></tr>
+    <tr><td><code>Alerts/ReceiveAlertHandler.cs</code></td><td>The use case: check for a duplicate, store, announce.</td></tr>
+    <tr><td><code>Alerts/Alert.cs</code></td><td>The stored alert, and <code>ToAlertReceived()</code>, which builds the message.</td></tr>
+    <tr><td><code>Alerts/AlertReceipt.cs</code></td><td>The answer: <code>Accepted</code> or <code>AlreadyReceived</code>.</td></tr>
+    <tr><td><code>Persistence/IngestionDbContext.cs</code></td><td>Maps <code>Alert</code> to <code>ingestion.alerts</code>, with the unique index and the tenant filter.</td></tr>
+    <tr><td><code>Persistence/TenantScope.cs</code></td><td>Holds the tenant of the current request.</td></tr>
+    <tr><td><code>Messaging/IngestionMessaging.cs</code></td><td>Tells Wolverine where <code>AlertReceived</code> goes and where its outbox lives.</td></tr>
+  </tbody>
+</table></div>
+
+<h2>How a request is handled</h2>
+<figure class="diagram" data-d2="diagrams/ingestion-flow.d2">
+  <figcaption>Figure 1. One alert post. The insert and the outgoing message share a transaction.</figcaption>
+</figure>
+<p>The heart of the module is these lines in <code>ReceiveAlertHandler</code>:</p>
+<pre><code>outbox.DbContext.Alerts.Add(alert);
+var key = EntityPartitionKey.For(alert.TenantId, alert.EntityKind, alert.EntityId);
+await outbox.PublishAsync(alert.ToAlertReceived(), new DeliveryOptions { PartitionKey = key });
+await outbox.SaveChangesAndFlushMessagesAsync(ct);</code></pre>
+<p><code>IDbContextOutbox&lt;IngestionDbContext&gt;</code> is Wolverine's bridge to EF Core. <code>PublishAsync</code> does not send anything yet. It stages the message, and <code>SaveChangesAndFlushMessagesAsync</code> writes the alert row and the staged message in one database transaction, then sends the message to Kafka. If the process dies between the commit and the send, Wolverine finds the stored message on restart and sends it then. An alert is never stored without being announced, and never announced without being stored.</p>
+
+<h2>The same alert twice</h2>
+<p>Alert sources retry. A tenant that got no answer sends the alert again, and the pipeline must not see it twice. Ingestion guards against that in two places:</p>
+<ol>
+  <li><b>A check before the insert.</b> <code>IsKnownAsync</code> asks whether this tenant already has this <code>SourceAlertId</code>. This catches the ordinary retry.</li>
+  <li><b>A unique index.</b> Two requests with the same alert can pass that check at the same moment. The index <code>ux_alerts_tenant_id_source_alert_id</code> lets only one insert through; the handler catches the unique violation for exactly that index and answers <code>AlreadyReceived</code>.</li>
+</ol>
+<p>Both answers are successes for the caller: 202 Accepted the first time, 200 OK after that. A duplicate is an expected outcome, so it is a return value and not an exception that reaches the caller.</p>
+<div class="note">This pair, a check in code and a unique index underneath, appears in every module. The code handles the usual case politely; the database is the last word when two things happen at once.</div>
+
+<h2>Staying inside one tenant</h2>
+<p>Every table has a <code>tenant_id</code> and every tenant's rows live in the same tables (ADR 0007). Two mechanisms keep one tenant's request away from another tenant's rows:</p>
+<ul>
+  <li>Every query names the tenant itself: <code>alert.TenantId == tenantId</code>.</li>
+  <li>Under that sits a net. The handler calls <code>tenantScope.Enter(tenantId)</code> first, and the <code>DbContext</code> has a global query filter, <code>alert.TenantId == CurrentTenantId</code>, added to every query EF Core builds. A query that forgets its tenant still returns only the current tenant's rows. A query before any tenant was entered throws.</li>
+</ul>
+<p><code>TenantScope</code> is registered as scoped, so it lives as long as one request, and it refuses to move to a second tenant.</p>
+
+<h2>What goes out</h2>
+<div class="table"><table>
+  <thead><tr><th>Message</th><th>Topic</th><th>Key</th><th>Read by</th></tr></thead>
+  <tbody>
+    <tr><td><code>AlertReceived</code></td><td><code>sentra.alerts</code>, 12 partitions</td><td><code>tenant:entityKind:entityId</code></td><td>The Pipeline Worker</td></tr>
+  </tbody>
+</table></div>
+<p>The message carries the alert's own id (a version 7 GUID made here), the source's id, the entity, title, severity, and both times: when it occurred at the tenant and when Sentra received it. The Incidents module groups by the second and reasons about the first.</p>
+
+<h2>Things to notice in Program.cs</h2>
+<ul>
+  <li><code>builder.Services.AddSingleton(TimeProvider.System)</code>: nothing in Sentra calls <code>DateTime.UtcNow</code>. Code asks an injected <code>TimeProvider</code>, and tests hand in a clock they control.</li>
+  <li><code>AddDbContextWithWolverineIntegration</code>: registers the <code>DbContext</code> so that Wolverine's outbox can take part in its transactions.</li>
+  <li><code>await app.MigrateIngestionDatabaseAsync(...)</code>: the host applies its EF Core migrations before it starts serving.</li>
+  <li><code>AddSentraApiDescription()</code> and <code>MapSentraApiDescription()</code>: serve the OpenAPI description at <code>/openapi/v1.json</code>. A snapshot of it is kept in <code>src/Sentra.Web/openapi/ingestion.json</code>, and a test fails when the API and the snapshot drift apart.</li>
+</ul>

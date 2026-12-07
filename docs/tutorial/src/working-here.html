@@ -1,0 +1,114 @@
+<!--
+title: Working in the code base
+order: 10
+summary: The tests, the red-green-refactor habit, the conventions, and recipes for common changes.
+-->
+<p class="lead">You know where things are and how they talk. This last chapter is about making a change: which tests exist and how to run them, how work is expected to proceed, the conventions a reviewer will look for, and step-by-step recipes for the changes you are most likely to make first.</p>
+
+<h2>The tests</h2>
+<div class="table"><table>
+  <thead><tr><th>Project</th><th>Kind</th><th>What it proves</th><th>Needs Docker</th></tr></thead>
+  <tbody>
+    <tr><td><code>Sentra.Tests.&lt;Module&gt;.Domain</code></td><td>Unit</td><td>The rules of the aggregates, with real objects and no mocks. Fast.</td><td>No</td></tr>
+    <tr><td><code>Sentra.Tests.Ingestion</code>, <code>.Incidents</code>, <code>.Response</code>, <code>.Analyst</code>, <code>.Projections</code></td><td>Integration</td><td>A host running in-process against real PostgreSQL and Kafka in containers: grouping, triage, duplicates, races, tenant isolation, dead letters, the HTTP API.</td><td>Yes</td></tr>
+    <tr><td><code>Sentra.Tests.Architecture</code></td><td>Architecture</td><td>The dependency rules and the shape of contract messages.</td><td>No</td></tr>
+    <tr><td><code>Sentra.Tests.EndToEnd</code></td><td>End to end</td><td>Two hosts together, and that a trace continues across them.</td><td>Yes</td></tr>
+    <tr><td><code>Sentra.Tests.AppHost</code></td><td>Environment</td><td>The Aspire local environment starts, and the Azure description it publishes.</td><td>Yes</td></tr>
+    <tr><td><code>Sentra.Tests.Deployment</code></td><td>Deployment</td><td>The Helm chart renders with probes, secrets and scaling.</td><td>No; needs <code>helm</code></td></tr>
+    <tr><td><code>Sentra.Tests.KafkaSignIn</code></td><td>Unit</td><td>Signing in to Event Hubs' Kafka endpoint with an Entra token.</td><td>No</td></tr>
+    <tr><td><code>Sentra.Tests.Simulator</code></td><td>Unit</td><td>The simulator's commands and scenarios, and that the web app's scenarios match them.</td><td>No</td></tr>
+    <tr><td><code>src/Sentra.Web</code> (Vitest)</td><td>Unit</td><td>The web app's list, feed and scenario logic.</td><td>No</td></tr>
+  </tbody>
+</table></div>
+<pre><code><span class="dim"># everything</span>
+dotnet test
+
+<span class="dim"># one project while you work</span>
+dotnet test --project tests/Sentra.Tests.Response.Domain
+
+<span class="dim"># the web app</span>
+cd src/Sentra.Web
+npm install
+npm test</code></pre>
+<h3>How the integration tests are built</h3>
+<p>Open <code>tests/Sentra.Tests.Incidents/PipelineWorkerFixture.cs</code> to see the pattern. A fixture starts a PostgreSQL and a Kafka container with Testcontainers, then builds the real host through its composition root, <code>PipelineWorker.Build(args, replaceServices)</code>. The second parameter is the seam: the test replaces the clock with one it controls, or the triage engine with a staged one, and nothing else. A test then publishes a message the way the upstream module would and waits for the outcome in the database or on the topic.</p>
+<p>That is why every host has its composition root in a named class (<code>PipelineWorker</code>, <code>ResponseWorker</code>) and <code>Program.cs</code> is three lines.</p>
+
+<h2>How work proceeds</h2>
+<h3>Test first</h3>
+<ol>
+  <li><b>Red.</b> Write one test for the next piece of behaviour. Run it and watch it fail for the reason you expect.</li>
+  <li><b>Green.</b> Write the least production code that makes it pass. Run the whole suite.</li>
+  <li><b>Refactor.</b> Clean up code and tests while the suite is green.</li>
+</ol>
+<p>Production code is written only in answer to a failing test. A rule of an aggregate starts as a domain test; behaviour that involves the database or messaging starts as an integration test.</p>
+<h3>Decisions and designs are written down</h3>
+<ul>
+  <li>A choice that is costly to reverse, or that a future reader would question, gets an <b>ADR</b> in <code>docs/adr/</code>.</li>
+  <li>A new module, or a flow that crosses modules, gets a <b>design document</b> in <code>docs/design/</code> before code.</li>
+  <li>A new domain concept gets a name in the glossary of <code>CLAUDE.md</code> before it gets a class.</li>
+</ul>
+<h3>Done means</h3>
+<p>The build has no warnings (they are errors anyway), the tests are green, and the change has been reviewed against the project rules.</p>
+
+<h2>Conventions a reviewer looks for</h2>
+<div class="table"><table>
+  <thead><tr><th>Topic</th><th>Convention</th><th>Seen in</th></tr></thead>
+  <tbody>
+    <tr><td>Types</td><td><code>sealed</code> unless designed for inheritance. <code>record</code> for messages, value objects and DTOs. Primary constructors for dependency injection.</td><td>Every handler.</td></tr>
+    <tr><td>Aggregates</td><td>Private setters, static factory (<code>Open</code>, <code>Request</code>, <code>Hold</code>), state changes through methods that return what happened.</td><td><code>ResponseAction.cs</code></td></tr>
+    <tr><td>Identifiers</td><td>Strongly typed: <code>IncidentId</code>, <code>TenantId</code>, <code>AnalystId</code>. A bare <code>Guid</code> appears only in contracts and at the HTTP edge.</td><td><code>Ids.cs</code> in each Domain.</td></tr>
+    <tr><td>Async</td><td>Async all the way, with a <code>CancellationToken</code> as the last parameter, passed to every call that takes one.</td><td>Everywhere.</td></tr>
+    <tr><td>Time</td><td>Inject <code>TimeProvider</code>. Aggregates take the time as a parameter.</td><td><code>escalation.Claim(analyst, clock.GetUtcNow())</code></td></tr>
+    <tr><td>Configuration</td><td>Options classes bound with <code>IOptions&lt;T&gt;</code> and validated at startup.</td><td><code>IncidentTriageOptions.cs</code>, <code>PipelineWorker.cs</code></td></tr>
+    <tr><td>Logging</td><td><code>[LoggerMessage]</code> partial methods with named placeholders, so values stay structured.</td><td>The bottom of every handler.</td></tr>
+    <tr><td>Errors</td><td>Throw for broken invariants and programming errors. Expected outcomes are return values or events.</td><td><code>ClaimResult</code>, <code>ApprovalResult</code>, <code>AlertReceiptStatus</code></td></tr>
+    <tr><td>HTTP</td><td>Minimal APIs returning <code>TypedResults</code>, grouped per feature in <code>Map...Endpoints</code> extension methods.</td><td><code>EscalationWorkEndpoints.cs</code></td></tr>
+    <tr><td>EF Core</td><td><code>AsNoTracking</code> for reads, one migration per schema change.</td><td><code>OpenEscalations.cs</code></td></tr>
+    <tr><td>Size</td><td>A method has a cyclomatic complexity of 6 at most; the build enforces it. A class or method has one responsibility.</td><td><code>CodeMetricsConfig.txt</code></td></tr>
+    <tr><td>Comments</td><td>A comment explains why. Names explain what.</td><td><code>IncidentsMessaging.cs</code> is a good example.</td></tr>
+    <tr><td>Event names</td><td>Facts in past tense with the subject first; commands in the imperative; a business verb, not "updated" or "processed".</td><td><code>IncidentEscalated</code>, <code>RequestResponseAction</code></td></tr>
+  </tbody>
+</table></div>
+
+<h2>Recipe: a new rule on an aggregate</h2>
+<p>Example: an escalation can be handed back by the analyst who claimed it.</p>
+<ol class="steps">
+  <li>Add the word to the glossary if it is new.</li>
+  <li>Write a failing test in <code>tests/Sentra.Tests.Analyst.Domain</code> for <code>Escalation.Release(analyst, at)</code>.</li>
+  <li>Add the method to <code>Escalation</code>: guard, change state, increment <code>Version</code>, return a result enum.</li>
+  <li>Write a failing integration test for the endpoint in <code>tests/Sentra.Tests.Analyst</code>.</li>
+  <li>Add a use case in Application, an endpoint in Host, and a refusal in <code>Refusals.cs</code> for each result that is not a success.</li>
+  <li>If a column is needed: map it in <code>AnalystDbContext</code> and add one migration.</li>
+  <li>Refresh the OpenAPI snapshot (<code>SENTRA_UPDATE_OPENAPI=1</code>) so the web app's types follow.</li>
+</ol>
+
+<h2>Recipe: one module reacts to another</h2>
+<p>Example: the Incidents module should know when an analyst closed an escalation as a false positive. <code>EscalationClosed</code> is already on <code>sentra.incidents</code>, with no handler.</p>
+<ol class="steps">
+  <li>This crosses modules: start with the design document.</li>
+  <li>Make the Pipeline Worker listen to the topic in <code>IncidentsMessaging.cs</code>, with the durable inbox and a sequential listener.</li>
+  <li>Write a failing integration test that publishes <code>EscalationClosed</code> and expects the change.</li>
+  <li>Add <code>EscalationClosedHandler</code> in <code>Sentra.Incidents.Application</code>, following the handler shape from <a href="follow-an-alert.html">Follow an alert</a>: enter the tenant, load, let the aggregate decide, commit.</li>
+  <li>Translate the contract's strings into domain types in <code>ContractTranslation.cs</code>, throwing for a value the contract does not know.</li>
+  <li>Ask the question from <a href="messaging.html">How modules communicate</a>: what if this message arrives twice? Make the answer "nothing changes".</li>
+</ol>
+
+<h2>Recipe: something must happen later</h2>
+<p>Example: remind an analyst when an escalation has been unclaimed for an hour. Do not write a background loop that scans the table.</p>
+<ol class="steps">
+  <li>Define a command record in the module's Application project, such as <code>RemindOfEscalation(TenantId, EscalationId)</code>.</li>
+  <li>In the handler that opens the escalation, commit it together with <code>OutgoingMessage.ToThisModuleAfter(command, delay)</code>.</li>
+  <li>Make sure the host's messaging file has <code>UseDurableLocalQueues()</code>, so the scheduled command survives a restart.</li>
+  <li>Write the command's handler so that it checks whether it is still needed: load the escalation, and do nothing if it was claimed meanwhile.</li>
+</ol>
+<p>This is exactly how <code>TriageIncident</code> and <code>ExpireResponseAction</code> work. Read them first.</p>
+
+<h2>Where to read next</h2>
+<ul>
+  <li><code>src/Response/Sentra.Response.Domain/ResponseAction.cs</code>: the most complete aggregate, under 200 lines.</li>
+  <li><code>src/Incidents/Sentra.Incidents.Application/AlertReceivedHandler.cs</code>: the handler shape in under 40 lines.</li>
+  <li><code>src/Response/Sentra.Response.Infrastructure/Messaging/ResponseMessaging.cs</code>: a whole host's messaging on one screen, with the reasons in comments.</li>
+  <li><code>tests/Sentra.Tests.Response/ApprovalTests.cs</code> and <code>ExpiryTests.cs</code>: how behaviour across messages and time is tested.</li>
+  <li><code>docs/adr/</code>, in order. Twenty short documents that tell the story of how the system came to look like this.</li>
+</ul>

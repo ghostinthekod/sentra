@@ -1,0 +1,120 @@
+<!--
+title: The database
+order: 9
+summary: One PostgreSQL database, a schema per module, every table and column, and the patterns that repeat.
+-->
+<p class="lead">Sentra uses one PostgreSQL database, <code>sentra</code>, with a schema per module. A module reads and writes only its own schema, through its own EF Core <code>DbContext</code>. There are no foreign keys and no joins across schemas: what one module needs to know about another's data, it learned from a message and stored itself.</p>
+
+<h2>One database, many schemas</h2>
+<figure class="diagram" data-d2="diagrams/db-overview.d2">
+  <figcaption>Figure 1. The schemas of the <code>sentra</code> database and the host that owns each.</figcaption>
+</figure>
+<div class="table"><table>
+  <thead><tr><th>Schema</th><th>DbContext</th><th>Owner</th><th>Tables</th></tr></thead>
+  <tbody>
+    <tr><td><code>ingestion</code></td><td><code>IngestionDbContext</code></td><td>Ingestion API</td><td><code>alerts</code></td></tr>
+    <tr><td><code>incidents</code></td><td><code>IncidentsDbContext</code></td><td>Pipeline Worker</td><td><code>incidents</code>, <code>incident_alerts</code>, <code>sign_ins</code></td></tr>
+    <tr><td><code>response</code></td><td><code>ResponseDbContext</code></td><td>Response Worker</td><td><code>response_actions</code>, <code>guardrail_policies</code>, <code>audit_entries</code>, <code>simulated_executions</code></td></tr>
+    <tr><td><code>analyst</code></td><td><code>AnalystDbContext</code></td><td>Analyst API</td><td><code>incidents</code>, <code>escalations</code>, <code>held_response_actions</code></td></tr>
+    <tr><td><code>projections</code></td><td><code>ProjectionsDbContext</code></td><td>Projection Worker</td><td><code>incident_metrics</code></td></tr>
+    <tr><td><code>wolverine_ingestion</code>, <code>wolverine_incidents</code>, <code>wolverine_response</code>, <code>wolverine_analyst</code>, <code>wolverine_projections</code></td><td>none (Wolverine's own)</td><td>One per host</td><td>Outgoing and incoming messages, scheduled messages, dead letters</td></tr>
+  </tbody>
+</table></div>
+<p>Why one database and not four? It keeps a learning project cheap to run, and the schema boundary already gives what matters: a module cannot reach another's tables through its <code>DbContext</code>, and a module could be moved to its own database later without touching its code (ADR 0003, ADR 0007).</p>
+<p>Each schema also holds its own <code>__EFMigrationsHistory</code> table, so the modules' migrations do not know of each other. Each host applies its migrations at startup (<code>Persistence/DatabaseMigration.cs</code>), and Wolverine creates its own schema at startup too (<code>AddResourceSetupOnStartup</code>).</p>
+
+<h2>Ingestion and Incidents</h2>
+<figure class="diagram" data-d2="diagrams/db-pipeline.d2">
+  <figcaption>Figure 2. Tables of the <code>ingestion</code> and <code>incidents</code> schemas. Dashed lines are relations by value, with no foreign key.</figcaption>
+</figure>
+<div class="table"><table>
+  <thead><tr><th>Table</th><th>One row is</th><th>Written by</th><th>Read by</th><th>Indexes</th></tr></thead>
+  <tbody>
+    <tr><td><code>ingestion.alerts</code></td><td>An alert exactly as a tenant sent it.</td><td><code>ReceiveAlertHandler</code>, insert only.</td><td>The duplicate check.</td><td class="wrap">Unique <code>(tenant_id, source_alert_id)</code>: one alert per source id.</td></tr>
+    <tr><td><code>incidents.incidents</code></td><td>The <code>Incident</code> aggregate. The verdict and the entity are flattened into columns; the agent's trail is a JSON array.</td><td><code>AlertReceivedHandler</code>, <code>TriageIncidentHandler</code>.</td><td>Both handlers; the agent's past-incident lookup.</td><td class="wrap"><code>(entity_kind, entity_id)</code>: the latest incident of an entity, asked for every alert.</td></tr>
+    <tr><td><code>incidents.incident_alerts</code></td><td>An alert as its incident keeps it: title, severity, both times. Part of the aggregate, loaded and saved with it.</td><td>With the incident.</td><td>With the incident.</td><td class="wrap">Primary key <code>(incident_id, alert_id)</code>, foreign key to the incident.</td></tr>
+    <tr><td><code>incidents.sign_ins</code></td><td>A simulated sign-in of a user: when, country, city.</td><td>Tests only, today.</td><td>The agent's sign-in lookup.</td><td class="wrap"><code>(tenant_id, user_id, at)</code>: a user's latest sign-ins.</td></tr>
+  </tbody>
+</table></div>
+<p>Notice that the alert exists twice: once in <code>ingestion.alerts</code> and once in <code>incidents.incident_alerts</code>. The second copy arrived as an <code>AlertReceived</code> message. Each module keeps what it needs in the shape it needs.</p>
+
+<h2>Response</h2>
+<figure class="diagram" data-d2="diagrams/db-response.d2">
+  <figcaption>Figure 3. Tables of the <code>response</code> schema.</figcaption>
+</figure>
+<div class="table"><table>
+  <thead><tr><th>Table</th><th>One row is</th><th>Written by</th><th>Read by</th><th>Indexes</th></tr></thead>
+  <tbody>
+    <tr><td><code>response_actions</code></td><td>The <code>ResponseAction</code> aggregate: kind, target, status, the guardrail decision and its reason, the approval deadline, failed execution attempts.</td><td>All four Response handlers.</td><td>The same handlers.</td><td class="wrap">Unique <code>(tenant_id, incident_id)</code>: an incident is answered once.</td></tr>
+    <tr><td><code>guardrail_policies</code></td><td>A tenant's <code>GuardrailPolicy</code>: one rule per action kind, the approval time limit, protected entities as JSON. Keyed by <code>tenant_id</code>.</td><td>Tests or by hand, today.</td><td><code>RequestResponseActionHandler</code>, without tracking.</td><td class="wrap">Primary key only.</td></tr>
+    <tr><td><code>audit_entries</code></td><td>One step in a response action's life: step, actor, detail, time. Rows are only ever inserted.</td><td><code>ResponseActionTransitions</code>, in the transaction of the step.</td><td>Nothing in the application yet.</td><td class="wrap"><code>(tenant_id, action_id)</code>. The identity <code>id</code> gives the order, also for two entries at the same instant.</td></tr>
+    <tr><td><code>simulated_executions</code></td><td>Proof that the simulated executor carried an action out. Stands in for the tenant's environment.</td><td><code>SimulatedExecutor</code>, with plain SQL and <code>on conflict do nothing</code>.</td><td>Tests.</td><td class="wrap">Primary key <code>action_id</code>: asked twice, acts once.</td></tr>
+  </tbody>
+</table></div>
+<p><code>SimulatedExecutor</code> is the one place that writes with its own connection instead of the <code>DbContext</code>. That is deliberate: a real executor is an outside system, not part of the worker's transaction, and the simulated one behaves the same way.</p>
+
+<h2>Analyst</h2>
+<figure class="diagram" data-d2="diagrams/db-analyst.d2">
+  <figcaption>Figure 4. Tables of the <code>analyst</code> schema.</figcaption>
+</figure>
+<div class="table"><table>
+  <thead><tr><th>Table</th><th>One row is</th><th>Written by</th><th>Read by</th><th>Indexes</th></tr></thead>
+  <tbody>
+    <tr><td><code>analyst.incidents</code></td><td>An incident as the list and its detail show it: entity, opened, latest verdict, confidence and reasons, the agent's trail (jsonb), who decided, auto-resolved or not. Built from messages. Its alerts are in <code>analyst.incident_alerts</code>.</td><td><code>IncidentFactsHandler</code>.</td><td><code>IncidentList</code> (the list endpoint and the announcer), <code>IncidentDetailReader</code> (the detail endpoint).</td><td class="wrap"><code>(tenant_id, opened_at)</code>: a tenant's incidents, newest first.</td></tr>
+    <tr><td><code>escalations</code></td><td>The <code>Escalation</code> aggregate: the incident, confidence and reasons it was escalated with, who claimed it, the outcome it was closed with.</td><td><code>IncidentEscalatedHandler</code>, the claim and close use cases.</td><td>The escalation list, the incident list (for state and outcome).</td><td class="wrap">Unique <code>(tenant_id, incident_id)</code>: escalated once. <code>(tenant_id, escalated_at)</code> for the list.</td></tr>
+    <tr><td><code>held_response_actions</code></td><td>A response action waiting for approval, as an analyst sees it: what, on whom, why, and the decision or expiry once there is one.</td><td><code>ResponseActionHeldHandler</code>, <code>ResponseActionExpiredHandler</code>, <code>DecideApprovalUseCase</code>.</td><td>The approval list.</td><td class="wrap"><code>(tenant_id, held_at)</code>: longest-waiting first.</td></tr>
+  </tbody>
+</table></div>
+<p>Do not confuse <code>analyst.incidents</code> with <code>incidents.incidents</code>. The first is a small read model that exists so the list can be served from one schema. The second is the source of truth for an incident.</p>
+
+<h2>Wolverine's schemas</h2>
+<p>Each host has a <code>wolverine_...</code> schema of its own, so no host picks up another's messages. You do not write to these tables, but it helps to know they are there when something seems stuck:</p>
+<ul>
+  <li><b>Outgoing messages</b> waiting to be sent to Kafka: the outbox. Normally empty within moments.</li>
+  <li><b>Incoming messages</b>: the inbox that recognises a redelivered message, and the home of scheduled messages such as a <code>TriageIncident</code> waiting for its settle delay or an <code>ExpireResponseAction</code> waiting for its deadline.</li>
+  <li><b>Dead letters</b>: messages set aside after failing, with the exception.</li>
+</ul>
+<p>Because these live in the same database as the module's data, "save the incident and send the message" is one ordinary transaction.</p>
+
+<h2>Patterns you will see in every DbContext</h2>
+<h3>Tenant isolation, twice</h3>
+<p>Every table has <code>tenant_id</code>. Every repository query names the tenant. And every <code>DbContext</code> adds a global query filter per entity:</p>
+<pre><code>modelBuilder.Entity&lt;Incident&gt;().HasQueryFilter(incident =&gt; incident.TenantId == CurrentTenantId);</code></pre>
+<p><code>CurrentTenantId</code> comes from the scoped <code>TenantScope</code>, which the handler or endpoint enters first. A query that forgets its tenant still stays inside one; a query with no tenant entered throws. Each module's tests include <code>TenantFilterTests</code> and <code>TenantScopeTests</code> that prove it.</p>
+<h3>Aggregates mapped without leaking EF Core into the domain</h3>
+<ul>
+  <li><b>Strongly typed ids</b> are converted to their value: <code>HasConversion(id =&gt; id.Value, value =&gt; new IncidentId(value))</code>.</li>
+  <li><b>Enums are stored as strings</b> (<code>HasConversion&lt;string&gt;()</code>), so a row is readable in <code>psql</code> and reordering an enum breaks nothing.</li>
+  <li><b>Value objects are owned types</b> flattened into the aggregate's row: <code>Entity</code> becomes <code>entity_kind</code> and <code>entity_id</code>; <code>Verdict</code> becomes three <code>verdict_...</code> columns.</li>
+  <li><b>Collections that are never queried on their own are JSON</b>: the agent's <code>trail</code>, a policy's <code>protected_entities</code>.</li>
+  <li><b>Domain events are ignored</b>: <code>Ignore(a =&gt; a.DomainEvents)</code>. They live in memory for the length of one handler.</li>
+  <li><b>Private constructors</b> in the aggregates, marked "used when loaded from the store", let EF Core build an aggregate without going through the factory method and its rules.</li>
+</ul>
+<h3>Optimistic concurrency with a version column</h3>
+<p><code>incidents.incidents</code>, <code>response_actions</code>, <code>escalations</code> and <code>held_response_actions</code> each have a <code>version</code> the aggregate increments on every change, mapped with <code>IsConcurrencyToken()</code>. An update carries <code>where version = &lt;the version I read&gt;</code>. If someone else saved in between, no row matches and EF Core throws <code>DbUpdateConcurrencyException</code>. Workers answer with a retry of the message; the Analyst use cases answer the user with the current state.</p>
+<h3>Unique indexes as the last word</h3>
+<p>"One alert per source id", "one escalation per incident", "one response action per incident" are each checked in code first and guaranteed by a unique index underneath. Index names start with <code>ux_</code> when unique and <code>ix_</code> otherwise.</p>
+<h3>Reads and writes</h3>
+<p>Queries that only read use <code>AsNoTracking()</code>. A repository method that loads an aggregate to change it is tracked on purpose, and says so in a comment. Lists for the API have their own small query classes (<code>OpenEscalations</code>, <code>ActionsAwaitingApproval</code>, <code>IncidentList</code>) next to the repositories.</p>
+
+<h2>Changing the schema</h2>
+<p>One migration per schema change, in the module's <code>Persistence/Migrations</code> folder. The EF Core tool is pinned in <code>dotnet-tools.json</code>, and each module has a design-time factory (<code>...DbContextFactory.cs</code>) so the tool can build the context without starting the host.</p>
+<pre><code>dotnet tool restore
+dotnet ef migrations add AddSomething --project src/Response/Sentra.Response.Infrastructure</code></pre>
+<p>Change the mapping in the <code>DbContext</code> first, then add the migration, then read the generated file before you commit it. The host applies it the next time it starts.</p>
+
+<h2>Looking inside</h2>
+<p>With the system running under Aspire, connect to the <code>sentra</code> database with the connection details from the dashboard. A few queries that follow the story of the chapter <a href="follow-an-alert.html">Follow an alert</a>:</p>
+<pre><code><span class="dim">-- the incidents of a tenant, with their verdicts</span>
+select id, entity_kind, entity_id, status, verdict_kind, verdict_confidence
+from incidents.incidents where tenant_id = 'contoso' order by opened_at desc;
+
+<span class="dim">-- what the agent looked up for an incident</span>
+select jsonb_pretty(trail) from incidents.incidents where id = '&lt;incident id&gt;';
+
+<span class="dim">-- the life of a response action, step by step</span>
+select at, step, actor, detail from response.audit_entries
+where tenant_id = 'contoso' and action_id = '&lt;action id&gt;' order by id;
+
+<span class="dim">-- what analysts have on their plate</span>
+select incident_id, status, claimed_by, outcome from analyst.escalations where tenant_id = 'contoso';</code></pre>

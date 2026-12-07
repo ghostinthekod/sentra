@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Working in the code base · Sentra developer tutorial</title>
+<style>
+  /* Layout: a sticky rail (contents + document facts) beside one reading column; diagrams take the full column width. */
+  :root {
+    --paper: #f5f6f8; --surface: #ffffff; --ink: #131722; --muted: #5a6474;
+    --rule: #e1e5eb; --rule-strong: #c5ccd6; --tint: #eaeef5; --dot: #d3d9e2;
+    --accent: #2f5bea; --accent-soft: #e4ebff;
+    --ok: #1f8a4c; --warn: #b7791f; --off: #6b7280;
+    --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", ui-monospace, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+      --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+      --accent: #8aa6ff; --accent-soft: #1c2742;
+      --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0d1016; --surface: #141920; --ink: #e8ebf1; --muted: #909bab;
+    --rule: #232a35; --rule-strong: #364050; --tint: #1b222c; --dot: #2a3340;
+    --accent: #8aa6ff; --accent-soft: #1c2742;
+    --ok: #5fd08e; --warn: #e3b25a; --off: #8b94a3;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 var(--font-body); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  .page { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 64px; max-width: 1260px; margin: 0 auto; padding: 0 32px; }
+
+  /* Rail */
+  .rail { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 44px 0 32px; display: flex; flex-direction: column; gap: 32px; }
+  .brand { font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+  .brand b { color: var(--accent); font-weight: 600; }
+  .up { font-size: 14px; text-decoration: none; }
+  .up:hover { text-decoration: underline; }
+  .toc { display: flex; flex-direction: column; }
+  .toc a { padding: 7px 0 7px 16px; border-left: 2px solid var(--rule); color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .toc a:hover { color: var(--ink); }
+  .toc a.active { color: var(--ink); border-left-color: var(--accent); font-weight: 600; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; font-size: 13.5px; align-items: baseline; }
+  .facts dt { font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .facts dd { margin: 0; }
+  .status { display: inline-block; padding: 2px 10px; border-radius: 999px; font: 600 11.5px var(--font-mono); letter-spacing: 0.04em;
+            color: var(--warn); border: 1px solid currentColor; }
+  .status[data-status="accepted"] { color: var(--ok); }
+  .status[data-status="superseded"] { color: var(--off); }
+
+  /* Reading column */
+  main { min-width: 0; padding: 60px 0 140px; counter-reset: section; }
+  .eyebrow { margin: 0; font: 600 12px var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+  h1 { margin: 12px 0 22px; font: 650 clamp(2.1rem, 4.2vw, 3rem)/1.08 var(--font-display); letter-spacing: -0.025em; text-wrap: balance; }
+  .lead { margin: 0; max-width: 60ch; font-size: 1.22rem; line-height: 1.55; color: var(--ink); }
+  h2 { counter-increment: section; display: flex; align-items: baseline; gap: 16px; margin: 80px 0 18px; padding-top: 28px; border-top: 1px solid var(--rule);
+       font: 650 1.5rem/1.25 var(--font-display); letter-spacing: -0.012em; text-wrap: balance; scroll-margin-top: 12px; }
+  h2::before { content: counter(section, decimal-leading-zero); font: 500 13px var(--font-mono); letter-spacing: 0.06em; color: var(--accent); }
+  h3 { margin: 30px 0 8px; font: 600 1.02rem/1.4 var(--font-body); }
+  p, ul, ol { max-width: 68ch; }
+  p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 5px 0; }
+  li::marker { color: var(--accent); }
+  code { font: 0.87em var(--font-mono); background: var(--tint); padding: 2px 6px; border-radius: 5px; }
+  .note { max-width: 68ch; margin: 18px 0; padding: 14px 18px; border-radius: 12px; background: var(--accent-soft); font-size: 15px; }
+
+  .table { margin: 18px 0; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.5; }
+  th { padding: 11px 16px; text-align: left; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+       background: var(--tint); border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 13px 16px; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { font-weight: 600; }
+
+  /* Cards linking to component pages */
+  .parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 18px 0; }
+  .parts a { display: block; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+  .parts a:hover { border-color: var(--accent); }
+  .parts b { display: block; margin-bottom: 4px; }
+  .parts span { font-size: 14px; color: var(--muted); line-height: 1.45; display: block; }
+
+  /* Diagram viewer */
+  figure.diagram { margin: 26px 0 10px; }
+  .diagram-view { position: relative; height: var(--frame-height, clamp(380px, 62vh, 640px)); border: 1px solid var(--rule); border-radius: 14px;
+                  background-color: var(--surface); background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 22px 22px;
+                  overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+  .diagram-view.dragging { cursor: grabbing; }
+  .diagram-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .diagram-stage svg { display: block; max-width: none !important; }
+  .diagram-stage a { cursor: pointer; }
+  .diagram-tools { position: absolute; right: 14px; bottom: 14px; z-index: 2; display: flex; gap: 2px; padding: 4px;
+                   background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 11px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); }
+  .diagram-tools button { min-width: 34px; height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink);
+                          font: 500 13px var(--font-body); cursor: pointer; }
+  .diagram-tools button:hover { background: var(--tint); }
+  .diagram-hint { position: absolute; left: 16px; bottom: 18px; font: 11px var(--font-mono); color: var(--muted); pointer-events: none; }
+  figure.picture { margin: 22px 0; padding: 18px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); }
+  figure.picture svg { display: block; width: 100%; height: auto; max-width: 940px; margin: 0 auto; font-family: var(--font-sans, system-ui, sans-serif); }
+  figure.picture figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram figcaption { margin-top: 12px; font: 12px var(--font-mono); color: var(--muted); }
+  figure.diagram.is-full::before { content: ""; position: fixed; inset: 0; z-index: 40; background: rgb(8 10 14 / 0.55); }
+  figure.diagram.is-full .diagram-view { position: fixed; inset: 20px; height: auto; z-index: 41; box-shadow: 0 30px 80px rgb(0 0 0 / 0.4); }
+  .diagram-error { padding: 18px 20px; border: 1px dashed var(--rule-strong); border-radius: 12px; color: var(--warn); font: 13px/1.5 var(--font-mono); white-space: pre-wrap; }
+
+
+  /* Tutorial additions: chapter list, code blocks, file trees, pager. */
+  .rail { gap: 26px; }
+  .chapters { display: flex; flex-direction: column; gap: 2px; }
+  .chapters a { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
+  .chapters a i { font: 500 11px var(--font-mono); font-style: normal; color: var(--muted); min-width: 16px; }
+  .chapters a:hover { color: var(--ink); background: var(--tint); }
+  .chapters a.current { color: var(--ink); background: var(--accent-soft); font-weight: 600; }
+  .chapters a.current i { color: var(--accent); }
+  .rail-label { margin: 0 0 8px; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .toc a { padding: 5px 0 5px 14px; font-size: 13.5px; }
+  pre { max-width: 100%; margin: 16px 0; padding: 16px 18px; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); font: 13.5px/1.6 var(--font-mono); }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  pre .dim { color: var(--muted); }
+  pre.lang { position: relative; padding-top: 30px; }
+  .lang-label { position: absolute; top: 8px; right: 12px; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 16px 0; }
+  .compare > pre { margin: 0; }
+  @media (max-width: 1600px) { .compare { grid-template-columns: minmax(0, 1fr); } }
+  td code, th code { white-space: nowrap; }
+  td.wrap code { white-space: normal; }
+  .steps { counter-reset: step; list-style: none; padding-left: 0; max-width: 72ch; }
+  .steps > li { counter-increment: step; position: relative; margin: 0 0 16px; padding-left: 44px; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 600 13px/28px var(--font-mono); text-align: center; }
+  .where { font: 12.5px var(--font-mono); color: var(--muted); display: block; margin-top: 3px; }
+  .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 90px; padding-top: 28px; border-top: 1px solid var(--rule); }
+  .pager a { display: block; padding: 14px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 600; }
+  .pager a:hover { border-color: var(--accent); }
+  .pager a.next { text-align: right; }
+  .pager small { display: block; font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  @media (max-width: 920px) { .onpage { display: none; } }
+
+  @media (max-width: 920px) {
+    .page { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 20px; }
+    .rail { position: static; height: auto; overflow: visible; padding: 28px 0 0; gap: 20px; }
+    .toc { display: none; }
+    main { padding-top: 36px; }
+    .diagram-hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+<aside class="rail">
+  <a class="brand" href="index.html"><b>Sentra</b> / developer tutorial</a>
+  <nav class="chapters" aria-label="Chapters">
+    <a href="index.html"><i>1</i>Start here</a>
+    <a href="solution-layout.html"><i>2</i>The solution layout</a>
+    <a href="follow-an-alert.html"><i>3</i>Follow an alert</a>
+    <a href="process.html"><i>4</i>The system as a process</a>
+    <a href="simulator.html"><i>5</i>The simulator and outside systems</a>
+    <a href="ingestion.html"><i>6</i>Ingestion module</a>
+    <a href="incidents.html"><i>7</i>Incidents module</a>
+    <a href="response.html"><i>8</i>Response module</a>
+    <a href="analyst.html"><i>9</i>Analyst module and the web app</a>
+    <a href="web-app.html"><i>10</i>The web app</a>
+    <a href="messaging.html"><i>11</i>How modules communicate</a>
+    <a href="database.html"><i>12</i>The database</a>
+    <a href="hosts.html"><i>13</i>Hosts, scaling and the modular monolith</a>
+    <a href="working-here.html" class="current" aria-current="page"><i>14</i>Working in the code base</a>
+  </nav>
+  <div class="onpage">
+    <p class="rail-label">On this page</p>
+    <nav class="toc" aria-label="On this page"></nav>
+  </div>
+</aside>
+
+<main>
+<p class="eyebrow">Chapter 14 of 14</p>
+<h1>Working in the code base</h1>
+<p class="lead">You know where things are and how they talk. This last chapter is about making a change: which tests exist and how to run them, how work is expected to proceed, the conventions a reviewer will look for, and step-by-step recipes for the changes you are most likely to make first.</p>
+
+<h2>The tests</h2>
+<div class="table"><table>
+  <thead><tr><th>Project</th><th>Kind</th><th>What it proves</th><th>Needs Docker</th></tr></thead>
+  <tbody>
+    <tr><td><code>Sentra.Tests.&lt;Module&gt;.Domain</code></td><td>Unit</td><td>The rules of the aggregates, with real objects and no mocks. Fast.</td><td>No</td></tr>
+    <tr><td><code>Sentra.Tests.Ingestion</code>, <code>.Incidents</code>, <code>.Response</code>, <code>.Analyst</code>, <code>.Projections</code></td><td>Integration</td><td>A host running in-process against real PostgreSQL and Kafka in containers: grouping, triage, duplicates, races, tenant isolation, dead letters, the HTTP API.</td><td>Yes</td></tr>
+    <tr><td><code>Sentra.Tests.Architecture</code></td><td>Architecture</td><td>The dependency rules and the shape of contract messages.</td><td>No</td></tr>
+    <tr><td><code>Sentra.Tests.EndToEnd</code></td><td>End to end</td><td>Two hosts together, and that a trace continues across them.</td><td>Yes</td></tr>
+    <tr><td><code>Sentra.Tests.AppHost</code></td><td>Environment</td><td>The Aspire local environment starts, and the Azure description it publishes.</td><td>Yes</td></tr>
+    <tr><td><code>Sentra.Tests.Deployment</code></td><td>Deployment</td><td>The Helm chart renders with probes, secrets and scaling.</td><td>No; needs <code>helm</code></td></tr>
+    <tr><td><code>Sentra.Tests.KafkaSignIn</code></td><td>Unit</td><td>Signing in to Event Hubs' Kafka endpoint with an Entra token.</td><td>No</td></tr>
+    <tr><td><code>Sentra.Tests.Simulator</code></td><td>Unit</td><td>The simulator's commands and scenarios, and that the web app's scenarios match them.</td><td>No</td></tr>
+    <tr><td><code>src/Sentra.Web</code> (Vitest)</td><td>Unit</td><td>The web app's list, feed and scenario logic.</td><td>No</td></tr>
+  </tbody>
+</table></div>
+<pre><code><span class="dim"># everything</span>
+dotnet test
+
+<span class="dim"># one project while you work</span>
+dotnet test --project tests/Sentra.Tests.Response.Domain
+
+<span class="dim"># the web app</span>
+cd src/Sentra.Web
+npm install
+npm test</code></pre>
+<h3>How the integration tests are built</h3>
+<p>Open <code>tests/Sentra.Tests.Incidents/PipelineWorkerFixture.cs</code> to see the pattern. A fixture starts a PostgreSQL and a Kafka container with Testcontainers, then builds the real host through its composition root, <code>PipelineWorker.Build(args, replaceServices)</code>. The second parameter is the seam: the test replaces the clock with one it controls, or the triage engine with a staged one, and nothing else. A test then publishes a message the way the upstream module would and waits for the outcome in the database or on the topic.</p>
+<p>That is why every host has its composition root in a named class (<code>PipelineWorker</code>, <code>ResponseWorker</code>) and <code>Program.cs</code> is three lines.</p>
+
+<h2>How work proceeds</h2>
+<h3>Test first</h3>
+<ol>
+  <li><b>Red.</b> Write one test for the next piece of behaviour. Run it and watch it fail for the reason you expect.</li>
+  <li><b>Green.</b> Write the least production code that makes it pass. Run the whole suite.</li>
+  <li><b>Refactor.</b> Clean up code and tests while the suite is green.</li>
+</ol>
+<p>Production code is written only in answer to a failing test. A rule of an aggregate starts as a domain test; behaviour that involves the database or messaging starts as an integration test.</p>
+<h3>Decisions and designs are written down</h3>
+<ul>
+  <li>A choice that is costly to reverse, or that a future reader would question, gets an <b>ADR</b> in <code>docs/adr/</code>.</li>
+  <li>A new module, or a flow that crosses modules, gets a <b>design document</b> in <code>docs/design/</code> before code.</li>
+  <li>A new domain concept gets a name in the glossary of <code>CLAUDE.md</code> before it gets a class.</li>
+</ul>
+<h3>Done means</h3>
+<p>The build has no warnings (they are errors anyway), the tests are green, and the change has been reviewed against the project rules.</p>
+
+<h2>Conventions a reviewer looks for</h2>
+<div class="table"><table>
+  <thead><tr><th>Topic</th><th>Convention</th><th>Seen in</th></tr></thead>
+  <tbody>
+    <tr><td>Types</td><td><code>sealed</code> unless designed for inheritance. <code>record</code> for messages, value objects and DTOs. Primary constructors for dependency injection.</td><td>Every handler.</td></tr>
+    <tr><td>Aggregates</td><td>Private setters, static factory (<code>Open</code>, <code>Request</code>, <code>Hold</code>), state changes through methods that return what happened.</td><td><code>ResponseAction.cs</code></td></tr>
+    <tr><td>Identifiers</td><td>Strongly typed: <code>IncidentId</code>, <code>TenantId</code>, <code>AnalystId</code>. A bare <code>Guid</code> appears only in contracts and at the HTTP edge.</td><td><code>Ids.cs</code> in each Domain.</td></tr>
+    <tr><td>Async</td><td>Async all the way, with a <code>CancellationToken</code> as the last parameter, passed to every call that takes one.</td><td>Everywhere.</td></tr>
+    <tr><td>Time</td><td>Inject <code>TimeProvider</code>. Aggregates take the time as a parameter.</td><td><code>escalation.Claim(analyst, clock.GetUtcNow())</code></td></tr>
+    <tr><td>Configuration</td><td>Options classes bound with <code>IOptions&lt;T&gt;</code> and validated at startup.</td><td><code>IncidentTriageOptions.cs</code>, <code>PipelineWorker.cs</code></td></tr>
+    <tr><td>Logging</td><td><code>[LoggerMessage]</code> partial methods with named placeholders, so values stay structured.</td><td>The bottom of every handler.</td></tr>
+    <tr><td>Errors</td><td>Throw for broken invariants and programming errors. Expected outcomes are return values or events.</td><td><code>ClaimResult</code>, <code>ApprovalResult</code>, <code>AlertReceiptStatus</code></td></tr>
+    <tr><td>HTTP</td><td>Minimal APIs returning <code>TypedResults</code>, grouped per feature in <code>Map...Endpoints</code> extension methods.</td><td><code>EscalationWorkEndpoints.cs</code></td></tr>
+    <tr><td>EF Core</td><td><code>AsNoTracking</code> for reads, one migration per schema change.</td><td><code>OpenEscalations.cs</code></td></tr>
+    <tr><td>Size</td><td>A method has a cyclomatic complexity of 6 at most; the build enforces it. A class or method has one responsibility.</td><td><code>CodeMetricsConfig.txt</code></td></tr>
+    <tr><td>Comments</td><td>A comment explains why. Names explain what.</td><td><code>IncidentsMessaging.cs</code> is a good example.</td></tr>
+    <tr><td>Event names</td><td>Facts in past tense with the subject first; commands in the imperative; a business verb, not "updated" or "processed".</td><td><code>IncidentEscalated</code>, <code>RequestResponseAction</code></td></tr>
+  </tbody>
+</table></div>
+
+<h2>Recipe: a new rule on an aggregate</h2>
+<p>Example: an escalation can be handed back by the analyst who claimed it.</p>
+<ol class="steps">
+  <li>Add the word to the glossary if it is new.</li>
+  <li>Write a failing test in <code>tests/Sentra.Tests.Analyst.Domain</code> for <code>Escalation.Release(analyst, at)</code>.</li>
+  <li>Add the method to <code>Escalation</code>: guard, change state, increment <code>Version</code>, return a result enum.</li>
+  <li>Write a failing integration test for the endpoint in <code>tests/Sentra.Tests.Analyst</code>.</li>
+  <li>Add a use case in Application, an endpoint in Host, and a refusal in <code>Refusals.cs</code> for each result that is not a success.</li>
+  <li>If a column is needed: map it in <code>AnalystDbContext</code> and add one migration.</li>
+  <li>Refresh the OpenAPI snapshot (<code>SENTRA_UPDATE_OPENAPI=1</code>) so the web app's types follow.</li>
+</ol>
+
+<h2>Recipe: one module reacts to another</h2>
+<p>Example: the Incidents module should know when an analyst closed an escalation as a false positive. <code>EscalationClosed</code> is already on <code>sentra.incidents</code>, with no handler.</p>
+<ol class="steps">
+  <li>This crosses modules: start with the design document.</li>
+  <li>Make the Pipeline Worker listen to the topic in <code>IncidentsMessaging.cs</code>, with the durable inbox and a sequential listener.</li>
+  <li>Write a failing integration test that publishes <code>EscalationClosed</code> and expects the change.</li>
+  <li>Add <code>EscalationClosedHandler</code> in <code>Sentra.Incidents.Application</code>, following the handler shape from <a href="follow-an-alert.html">Follow an alert</a>: enter the tenant, load, let the aggregate decide, commit.</li>
+  <li>Translate the contract's strings into domain types in <code>ContractTranslation.cs</code>, throwing for a value the contract does not know.</li>
+  <li>Ask the question from <a href="messaging.html">How modules communicate</a>: what if this message arrives twice? Make the answer "nothing changes".</li>
+</ol>
+
+<h2>Recipe: something must happen later</h2>
+<p>Example: remind an analyst when an escalation has been unclaimed for an hour. Do not write a background loop that scans the table.</p>
+<ol class="steps">
+  <li>Define a command record in the module's Application project, such as <code>RemindOfEscalation(TenantId, EscalationId)</code>.</li>
+  <li>In the handler that opens the escalation, commit it together with <code>OutgoingMessage.ToThisModuleAfter(command, delay)</code>.</li>
+  <li>Make sure the host's messaging file has <code>UseDurableLocalQueues()</code>, so the scheduled command survives a restart.</li>
+  <li>Write the command's handler so that it checks whether it is still needed: load the escalation, and do nothing if it was claimed meanwhile.</li>
+</ol>
+<p>This is exactly how <code>TriageIncident</code> and <code>ExpireResponseAction</code> work. Read them first.</p>
+
+<h2>Where to read next</h2>
+<ul>
+  <li><code>src/Response/Sentra.Response.Domain/ResponseAction.cs</code>: the most complete aggregate, under 200 lines.</li>
+  <li><code>src/Incidents/Sentra.Incidents.Application/AlertReceivedHandler.cs</code>: the handler shape in under 40 lines.</li>
+  <li><code>src/Response/Sentra.Response.Infrastructure/Messaging/ResponseMessaging.cs</code>: a whole host's messaging on one screen, with the reasons in comments.</li>
+  <li><code>tests/Sentra.Tests.Response/ApprovalTests.cs</code> and <code>ExpiryTests.cs</code>: how behaviour across messages and time is tested.</li>
+  <li><code>docs/adr/</code>, in order. Twenty short documents that tell the story of how the system came to look like this.</li>
+</ul>
+<nav class="pager" aria-label="Previous and next chapter"><a class="prev" href="hosts.html"><small>Previous</small>Hosts, scaling and the modular monolith</a><span></span></nav>
+</main>
+</div>
+
+<script type="module">
+  // Contents: one link per section heading, with the section in view highlighted.
+  const toc = document.querySelector('.toc');
+  const links = new Map();
+  for (const h of document.querySelectorAll('main h2')) {
+    h.id ||= h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.textContent = h.textContent;
+    toc.append(a);
+    links.set(h, a);
+  }
+  const spy = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      for (const a of links.values()) a.classList.remove('active');
+      links.get(e.target).classList.add('active');
+    }
+  }, { rootMargin: '0px 0px -75% 0px' });
+  for (const h of links.keys()) spy.observe(h);
+
+  for (const figure of document.querySelectorAll('figure.diagram')) {
+    const svg = figure.querySelector('svg');
+    if (svg) mountViewer(figure, svg);
+  }
+
+  // Wraps an SVG in a viewer: pan (drag, arrow keys), zoom (wheel, pinch, buttons, + and -), fit (0, double-click), expand (f, Esc).
+  // A click without dragging goes through to the diagram, so linked shapes open their page.
+  function mountViewer(figure, svg) {
+    const box = svg.viewBox && svg.viewBox.baseVal;
+    const w = box && box.width ? box.width : svg.getBoundingClientRect().width;
+    const h = box && box.height ? box.height : svg.getBoundingClientRect().height;
+    svg.removeAttribute('style');
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+
+    const view = document.createElement('div');
+    view.className = 'diagram-view';
+    view.tabIndex = 0;
+    view.setAttribute('role', 'group');
+    view.setAttribute('aria-label', 'Diagram. Drag to pan, scroll to zoom, plus and minus to zoom, zero to fit, F to expand.');
+    const stage = document.createElement('div');
+    stage.className = 'diagram-stage';
+    svg.replaceWith(view);
+    stage.append(svg);
+
+    const tools = document.createElement('div');
+    tools.className = 'diagram-tools';
+    const button = (label, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.title = title; b.setAttribute('aria-label', title);
+      b.addEventListener('click', fn);
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('dblclick', e => e.stopPropagation());
+      tools.append(b);
+      return b;
+    };
+    const hint = document.createElement('div');
+    hint.className = 'diagram-hint';
+    hint.textContent = svg.querySelector('a') ? 'click a part to open it · drag to pan · scroll to zoom' : 'drag to pan · scroll to zoom';
+    view.append(stage, tools, hint);
+    // The frame takes the diagram's shape, so a tall diagram is not shrunk into a short box.
+    const ideal = h * Math.min(1, (view.clientWidth - 48) / w) + 110;
+    view.style.setProperty('--frame-height', Math.round(Math.min(Math.max(ideal, 340), 1200)) + 'px');
+
+    const MIN = 0.1, MAX = 8;
+    let scale = 1, x = 0, y = 0;
+    const apply = () => { stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
+    const zoomAt = (cx, cy, factor) => {
+      const next = Math.min(MAX, Math.max(MIN, scale * factor));
+      x = cx - (cx - x) * (next / scale);
+      y = cy - (cy - y) * (next / scale);
+      scale = next;
+      apply();
+    };
+    const centre = () => [view.clientWidth / 2, view.clientHeight / 2];
+    const fit = () => {
+      scale = Math.min(view.clientWidth / w, view.clientHeight / h, 1.5) * 0.92;
+      x = (view.clientWidth - w * scale) / 2;
+      y = (view.clientHeight - h * scale) / 2;
+      apply();
+    };
+    const setFull = on => {
+      figure.classList.toggle('is-full', on);
+      full.textContent = on ? 'Close' : 'Expand';
+      document.documentElement.style.overflow = on ? 'hidden' : '';
+      if (on) view.focus();
+    };
+
+    button('−', 'Zoom out', () => zoomAt(...centre(), 0.8));
+    button('+', 'Zoom in', () => zoomAt(...centre(), 1.25));
+    button('Fit', 'Fit to view', fit);
+    const full = button('Expand', 'Expand to full window', () => setFull(!figure.classList.contains('is-full')));
+
+    view.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = view.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
+
+    const pointers = new Map();
+    let pinch = 0, start = [0, 0], moved = false;
+    view.addEventListener('pointerdown', e => {
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      start = [e.clientX, e.clientY];
+      moved = false;
+    });
+    view.addEventListener('pointermove', e => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      if (!moved && pointers.size === 1 && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) return;
+      if (!moved) { moved = true; view.setPointerCapture(e.pointerId); view.classList.add('dragging'); }
+      pointers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pointers.size === 1) {
+        x += e.clientX - prev[0]; y += e.clientY - prev[1]; apply();
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const r = view.getBoundingClientRect();
+        if (pinch) zoomAt((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top, dist / pinch);
+        pinch = dist;
+      }
+    });
+    const release = e => {
+      pointers.delete(e.pointerId);
+      pinch = 0;
+      if (!pointers.size) view.classList.remove('dragging');
+    };
+    view.addEventListener('pointerup', release);
+    view.addEventListener('pointercancel', release);
+    view.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
+    view.addEventListener('dblclick', e => { if (!e.target.closest('a')) fit(); });
+
+    view.addEventListener('keydown', e => {
+      const step = 60;
+      const keys = {
+        '+': () => zoomAt(...centre(), 1.25), '=': () => zoomAt(...centre(), 1.25),
+        '-': () => zoomAt(...centre(), 0.8), '0': fit,
+        f: () => setFull(!figure.classList.contains('is-full')),
+        Escape: () => setFull(false),
+        ArrowLeft: () => { x += step; apply(); }, ArrowRight: () => { x -= step; apply(); },
+        ArrowUp: () => { y += step; apply(); }, ArrowDown: () => { y -= step; apply(); },
+      };
+      if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+    });
+
+    new ResizeObserver(fit).observe(view);
+    fit();
+  }
+</script>
+</body>
+</html>

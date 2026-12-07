@@ -1,0 +1,13 @@
+direction: down
+verdict: "Verdict recorded\nIncidentTriaged" {shape: diamond}
+resolved: "Status = Resolved\nIncidentAutoResolved"
+escalated: "EscalatedAt set, once\nIncidentEscalated"
+requested: "ResponseRequestedAt set, once\nRequestResponseAction"
+analyst: "Analyst module\nopens an Escalation" {style.stroke-dash: 4; link: ./analyst.html}
+response: "Response module\nrequests a ResponseAction" {style.stroke-dash: 4; link: ./response.html}
+
+verdict -> resolved: benign
+verdict -> escalated: "suspicious, or\nconfidence below 0.7"
+verdict -> requested: malicious
+escalated -> analyst: sentra.incidents
+requested -> response: sentra.responses

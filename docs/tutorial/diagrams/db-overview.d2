@@ -1,0 +1,32 @@
+grid-columns: 3
+grid-gap: 24
+ingestion: "schema ingestion\nIngestion API" {
+  grid-columns: 1
+  alerts
+}
+incidents: "schema incidents\nPipeline Worker" {
+  grid-columns: 1
+  incidents
+  incident_alerts
+  sign_ins
+}
+response: "schema response\nResponse Worker" {
+  grid-columns: 1
+  response_actions
+  guardrail_policies
+  audit_entries
+  simulated_executions
+}
+analyst: "schema analyst\nAnalyst API" {
+  grid-columns: 1
+  incidents
+  escalations
+  held_response_actions
+}
+wolverine: "wolverine_ingestion, wolverine_incidents,\nwolverine_response, wolverine_analyst" {
+  style.stroke-dash: 4
+  grid-columns: 1
+  outbox: outgoing messages
+  inbox: "incoming, scheduled"
+  dead: dead letters
+}

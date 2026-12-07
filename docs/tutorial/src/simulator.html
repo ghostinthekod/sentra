@@ -1,0 +1,141 @@
+<!--
+title: The simulator and outside systems
+order: 3.5
+summary: How the simulator works, what stands in for Defender, Sentinel and Entra ID's sign-in logs, and where Entra ID sign-in and Microsoft Graph are connected.
+-->
+<p class="lead">Sentra is shaped like a managed detection and response platform, but it reads from no Microsoft security product. It does not detect threats itself and it does not read from Defender, Sentinel or Entra ID's sign-in logs. Two outside systems are connected: analysts sign in with Entra ID, and Microsoft Graph can disable a user, though by default a simulated executor stands in for it. Each outside system meets Sentra at a clear seam. This chapter explains the stand-ins, starting with the one you will use every day: the simulator.</p>
+
+<h2>What is real and what is simulated</h2>
+<figure class="diagram" data-d2="diagrams/outside-seams.d2">
+  <figcaption>Figure 1. Top row: the real systems. Middle row: what stands in for each, or what connects it. Bottom: the part of Sentra that uses it.</figcaption>
+</figure>
+<div class="table"><table>
+  <thead><tr><th>Outside system</th><th>What it would give Sentra</th><th>What stands in today</th><th>The seam in the code</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>Detection products: Microsoft Defender, Microsoft Sentinel</td><td>Alerts.</td><td>The simulator and the web app's scenario panel.</td><td class="wrap">The HTTP contract of the Ingestion API: <code>POST /tenants/{tenantId}/alerts</code> with a <code>PostAlertRequest</code> body.</td><td>A stated non-goal of the system design: alerts come from a simulator. No ticket.</td></tr>
+    <tr><td>Entra ID sign-in logs</td><td>Where and when a user signed in, for the triage agent.</td><td>The table <code>incidents.sign_ins</code>, filled only by tests.</td><td class="wrap">The port <code>ISignInHistory</code>, implemented by <code>SignInHistory</code>.</td><td>Not planned yet. ADR 0004 notes that the real logs through Microsoft Graph may need a paid Entra licence.</td></tr>
+    <tr><td>Entra ID sign-in for analysts</td><td>Who the analyst is and which tenants they may see.</td><td>Nothing: this one is real. A local run turns it off. The analyst's name is still in the request body, and the web app still offers two fixed tenants.</td><td class="wrap"><code>AddSentraSignIn</code> in ServiceDefaults, and <code>src/Sentra.Web/src/signIn</code>.</td><td>Built (ADR 0024). Not yet tried against a real directory.</td></tr>
+    <tr><td>Microsoft Graph</td><td>Carrying out "disable user" for real.</td><td><code>SimulatedExecutor</code> by default, which writes a row to <code>response.simulated_executions</code>.</td><td class="wrap">The port <code>IResponseActionExecutor</code>, chosen per kind of action by <code>ExecutorByKind</code>.</td><td>Built for disabling a user (ADR 0025). Not yet tried against a real directory.</td></tr>
+    <tr><td>An LLM: Claude or a local Ollama</td><td>The verdict of the triage agent.</td><td>Nothing. This one is real.</td><td class="wrap">The port <code>ITriageEngine</code> and <code>IChatClient</code>.</td><td>Built. See <a href="incidents.html">Incidents module</a>.</td></tr>
+  </tbody>
+</table></div>
+<div class="note">Search the code for "Defender" or "Sentinel" and you find nothing: alerts only ever arrive through the Ingestion API. "Entra" and "Graph" appear in the sign-in code (<code>SignIn.cs</code>, <code>src/Sentra.Web/src/signIn</code>) and in the Response module's <code>Execution</code> folder.</div>
+
+<h2>Sentra does not detect</h2>
+<p>A <b>detection</b> is a product noticing something and raising an alert: Defender for Endpoint sees malware on a device, Defender for Office sees a phishing mail, Entra ID Protection sees an impossible sign-in, Sentinel correlates logs. Sentra's story starts one step later, when the alert already exists. Its glossary has no word for detection: the first word is <b>alert</b>, "a single security signal received from a tenant".</p>
+<p>So the whole interface to the detecting world is one HTTP request. Whatever produces alerts must send this, and nothing more is known about it:</p>
+<pre><code>POST /tenants/contoso/alerts
+
+{
+  "sourceAlertId": "phishing-2",                    <span class="dim">// the sender's own id; makes a retry harmless</span>
+  "entity": { "kind": "user", "id": "alice@contoso.example" },   <span class="dim">// kind is user or device</span>
+  "title": "Credentials entered on a known phishing page",
+  "severity": "high",                               <span class="dim">// low, medium, high or critical</span>
+  "occurredAt": "2026-12-06T09:51:00Z"              <span class="dim">// when it happened at the tenant</span>
+}</code></pre>
+<p>This is a deliberately small, product-neutral shape. A real Defender or Sentinel alert has far more fields and its own severity scale and entity model. Connecting one would mean a small adapter that maps the product's alert to this body and posts it, exactly as the simulator does. Nothing inside the modules would change.</p>
+
+<h2>How the simulator works</h2>
+<p><code>src/Sentra.Simulator</code> is a console program that plays the part of a tenant's alert source. You give it a tenant, a scenario name and the address of the Ingestion API; it posts the scenario's alerts one after the other and prints what the API answered.</p>
+<pre><code>dotnet run --project src/Sentra.Simulator -- --tenant contoso --scenario phishing --url &lt;address of the Ingestion API&gt;
+
+phishing: A user opens a phishing mail, signs in on the fake page, and a mailbox rule starts forwarding their mail.
+  phishing-1: accepted
+  phishing-2: accepted
+  phishing-3: accepted</code></pre>
+<figure class="diagram" data-d2="diagrams/simulator-flow.d2">
+  <figcaption>Figure 2. One run of the simulator.</figcaption>
+</figure>
+<div class="table"><table>
+  <thead><tr><th>File</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>Program.cs</code></td><td>Wires the real HTTP connection, clock and console into a <code>SimulatorRun</code>, and turns Ctrl+C into a cancellation.</td></tr>
+    <tr><td><code>SimulatorRun.cs</code></td><td>One run: parse, send, report. Returns the exit code, 0 or 1. Turns an unreachable API or a cancellation into a plain sentence on the error stream.</td></tr>
+    <tr><td><code>SimulatorCommand.cs</code></td><td>Reads <code>--tenant</code>, <code>--scenario</code> and <code>--url</code>. A missing or unusable option is reported by name, with the usage line; an unknown scenario lists the ones that exist.</td></tr>
+    <tr><td><code>ScenarioCatalogue.cs</code></td><td>The three scenarios, as data.</td></tr>
+    <tr><td><code>Scenario.cs</code></td><td>The records: a <code>Scenario</code> has a name, a description and <code>ScenarioAlert</code>s; each alert has a source id, entity, title, severity and an <code>Age</code>.</td></tr>
+    <tr><td><code>ScenarioSender.cs</code></td><td>Posts each alert to <code>/tenants/{tenant}/alerts</code> and reads the outcome: the receipt's status, or <code>refused (status code)</code>.</td></tr>
+  </tbody>
+</table></div>
+<h3>Four details that matter</h3>
+<ul>
+  <li><b>It is an outsider on purpose.</b> The project references nothing of Sentra, not even <code>Sentra.Contracts</code>, and an architecture test keeps it that way. The request body is an anonymous object built by hand. If the simulator can get an alert in, so can any other program that speaks HTTP.</li>
+  <li><b>Alerts are sent in order, one at a time.</b> Each post waits for its answer before the next goes out, so the alerts of a scenario are received in the order the story tells them.</li>
+  <li><b>Time is counted backwards.</b> Each alert has an <code>Age</code>, and its <code>occurredAt</code> is "now minus age". The phishing mail was opened 12 minutes ago, the credentials were entered 9 minutes ago, the inbox rule appeared 4 minutes ago. All three are <em>received</em> within a second of each other. Grouping uses the time received; the story uses the time occurred.</li>
+  <li><b>Source alert ids are fixed.</b> <code>phishing-1</code> is always <code>phishing-1</code>. Run the same scenario for the same tenant twice and the second run prints <code>alreadyReceived</code> three times: a live demonstration of the duplicate handling in the <a href="ingestion.html">Ingestion module</a>. To get a fresh incident, use another tenant or the web app's panel.</li>
+</ul>
+<div class="note">The Aspire host gives the Ingestion API a new port on every start, so a <code>--url</code> copied from an earlier session is the usual reason for "could not be reached". Take the address from the dashboard each time.</div>
+
+<h2>The three scenarios</h2>
+<p>Each scenario is a burst of alerts about one entity, so each becomes exactly one incident. They were chosen so that, judged by the fixed rules, each one takes a different ending from <a href="follow-an-alert.html">Follow an alert</a>.</p>
+<div class="table"><table>
+  <thead><tr><th>Scenario</th><th>Entity</th><th>Alerts (severity, age)</th><th>Verdict by the rules</th><th>What follows</th></tr></thead>
+  <tbody>
+    <tr><td><code>phishing</code></td><td>user <code>alice@contoso.example</code></td><td class="wrap">Phishing mail delivered and opened (medium, 12 min)<br>Credentials entered on a known phishing page (high, 9 min)<br>Inbox rule forwards all mail to an external address (high, 4 min)</td><td>Malicious</td><td>A "disable user" response action is requested. With no guardrail policy for the tenant it is held for approval.</td></tr>
+    <tr><td><code>impossible-travel</code></td><td>user <code>bob@contoso.example</code></td><td class="wrap">Sign-in from Zurich, Switzerland (low, 20 min)<br>Sign-in from Lagos, Nigeria (medium, 8 min)</td><td>Suspicious</td><td>The incident is escalated to an analyst.</td></tr>
+    <tr><td><code>false-positive</code></td><td>device <code>srv-backup-01</code></td><td class="wrap">Unusual volume of file reads (low), three times, 30, 20 and 10 min ago</td><td>Benign</td><td>The incident is auto-resolved.</td></tr>
+  </tbody>
+</table></div>
+<p>With the agent as the triage engine the verdicts can differ, because the agent reads the titles and may look things up. Two things to know when you watch it locally:</p>
+<ul>
+  <li><code>incidents.sign_ins</code> is empty on a fresh database. When the agent asks for Bob's recent sign-ins it gets an empty list, so it cannot tell whether Zurich or Lagos is usual for him. The integration tests seed that table to exercise the lookup.</li>
+  <li>The entity ids say <code>contoso.example</code> whatever tenant you pass. The tenant comes only from <code>--tenant</code>.</li>
+</ul>
+
+<h2>The scenario panel in the web app</h2>
+<p>The web app can send the same scenarios without a terminal. <code>src/Sentra.Web/src/scenarios/</code> holds a copy of the catalogue as <code>scenarios.json</code>, a <code>sendScenario</code> function that posts through the typed Ingestion client, and <code>ScenarioPanel.tsx</code>, which shows the outcome per alert.</p>
+<div class="table"><table>
+  <thead><tr><th></th><th>Simulator (console)</th><th>Scenario panel (web app)</th></tr></thead>
+  <tbody>
+    <tr><td>Catalogue</td><td><code>ScenarioCatalogue.cs</code></td><td><code>scenarios.json</code></td></tr>
+    <tr><td>Source alert id</td><td>Fixed: <code>phishing-1</code></td><td>Fixed id plus a run id: <code>phishing-1-m4x2k9</code></td></tr>
+    <tr><td>Sending it twice</td><td>Second run is all duplicates.</td><td>Every click is a new set of alerts. They join the open incident of that entity while its window lasts, and open a new one after it resolved or the window passed.</td></tr>
+    <tr><td>Good for</td><td>Scripts, and seeing duplicates handled.</td><td>Watching the incident list change live.</td></tr>
+  </tbody>
+</table></div>
+<p>Two catalogues could drift apart. <code>tests/Sentra.Tests.Simulator/WebAppScenariosTests.cs</code> reads the JSON file and fails when it differs from the C# catalogue.</p>
+
+<h2>How the simulator is tested</h2>
+<ul>
+  <li><code>tests/Sentra.Tests.Simulator</code>: the command line parsing and the catalogue, as plain unit tests.</li>
+  <li><code>tests/Sentra.Tests.Ingestion/SimulatorScenarioTests.cs</code>: a <code>SimulatorRun</code> against the real Ingestion API in-process. It proves that a scenario stores each alert, that sending it again adds nothing, that each alert occurred its age before the moment of sending, and that a refusal, an unreachable API and a cancellation are each reported and fail the run.</li>
+</ul>
+<p>This is why <code>SimulatorRun</code> takes its HTTP connection, clock and output writers as constructor parameters: the test hands in the test server's connection and a fixed clock.</p>
+
+<h2>Sign-in history: where Entra ID's logs would go</h2>
+<p>The triage agent has a tool, <code>GetRecentSignIns</code>, to judge whether a sign-in location is usual for a user. The Application layer declares what it needs as a port:</p>
+<pre><code>public interface ISignInHistory
+{
+    Task&lt;IReadOnlyList&lt;SignIn&gt;&gt; RecentAsync(TenantId tenantId, string userId, DateTimeOffset before, CancellationToken ct);
+}</code></pre>
+<p>Today <code>Persistence/SignInHistory.cs</code> answers from the table <code>incidents.sign_ins</code> (time, country, city), returning a user's latest 20 sign-ins before the incident began. A real implementation would ask the tenant's identity provider instead, which for a Microsoft tenant means Entra ID's sign-in logs through Microsoft Graph. It would be a second class implementing the same port, registered in <code>AddIncidentsInfrastructure</code>. The agent, the handler and the domain would not notice.</p>
+
+<h2>Analyst sign-in: Entra ID</h2>
+<p>The web app signs the analyst in through MSAL and sends an Entra ID access token with every call. Both APIs check it with <code>AddSentraSignIn</code> from ServiceDefaults:</p>
+<ul>
+  <li>a request without a valid token is refused with 401;</li>
+  <li>a request for a tenant that the token's app roles do not name (<code>tenant:&lt;id&gt;</code>) is refused with 403, and so is posting an alert for one;</li>
+  <li>the dead letters need the <code>operator</code> role.</li>
+</ul>
+<p>The simulator, an application rather than a person, passes a token with <code>--token</code>. Sign-in is on unless <code>Authentication:Enabled</code> is false, which only the local AppHost sets when it has no sign-in settings. The changes stayed at the edges, as the seams promised: the <code>TenantScope</code> and query filters underneath are unchanged. Two things were left out: the analyst's name still comes from the request body, and the web app still offers its fixed tenants from <code>tenants.ts</code>, so an analyst can pick one the API then refuses. The <a href="../design/sign-in.html">sign-in design</a> has the details.</p>
+
+<h2>Execution: Microsoft Graph</h2>
+<p>An approved response action is carried out through one port:</p>
+<pre><code>public interface IResponseActionExecutor
+{
+    Task&lt;ExecutorAnswer&gt; ExecuteAsync(ResponseAction action, CancellationToken ct);
+}</code></pre>
+<p>There are two implementations, chosen per kind of action by <code>ExecutorByKind</code> from the settings <code>Response:Execution:DisableUser</code> and <code>IsolateDevice</code>. Both default to <code>Simulated</code>:</p>
+<ul>
+  <li><code>SimulatedExecutor</code> "disables the user" or "isolates the device" by inserting a row into <code>response.simulated_executions</code>, once per action id.</li>
+  <li><code>GraphExecutor</code> disables a user through Microsoft Graph with a plain HTTP call. It acts only for the one Sentra tenant in <code>Response:Graph:Tenant</code> and only on the users in <code>Response:Graph:AllowedUsers</code>, and signs in with a client secret or a managed identity (ADR 0025).</li>
+</ul>
+<p>The rules a real executor must keep are already fixed by the code around it (see <a href="response.html">Response module</a>):</p>
+<ul>
+  <li><b>It may be asked twice and must act once.</b> The command can be delivered again after a crash. Graph's disable-user call is believed safe to repeat; that is an assumption still to try against a real directory.</li>
+  <li><b>It reports failure as an answer</b>, <code>ExecutorAnswer.Failed(reason)</code>, so the worker can count attempts, retry after a pause and finally mark the action Failed with the reason in the audit log.</li>
+</ul>
+<p>There is no ticket for isolating a device for real. That would need the tenant's endpoint protection product, which is a different API from Graph's user management.</p>
+
+<h2>The pattern behind all of this</h2>
+<p>Every outside system meets Sentra at one narrow point: an HTTP contract or a port declared in an Application project. The stand-in and the real thing sit behind the same point, so swapping one for the other is a new class in Infrastructure and a line in the composition root. When you add a dependency on something outside the process, follow the same recipe: declare what you need as a port in Application, write a simulated implementation first, and let tests run against that.</p>

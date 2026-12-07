@@ -1,0 +1,23 @@
+direction: down
+classes: {
+  part: {style.shadow: true}
+}
+pipeline: Pipeline Worker {
+  class: part
+  a: AlertReceivedHandler
+  q: "durable local queue\nwolverine_incidents" {shape: queue}
+  t: TriageIncidentHandler
+  a -> q: "TriageIncident\nafter the settle delay"
+  q -> t
+}
+response: Response Worker {
+  class: part
+  r: "RequestResponseActionHandler\nApprovalDecidedHandler"
+  q: "durable local queue\nwolverine_response" {shape: queue}
+  x: ExecuteResponseActionHandler
+  e: ExpireResponseActionHandler
+  r -> q: "ExecuteResponseAction\nExpireResponseAction (at the deadline)"
+  q -> x
+  q -> e
+  x -> q: "ExecuteResponseAction\nagain after a pause"
+}
