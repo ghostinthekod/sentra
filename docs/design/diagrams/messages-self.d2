@@ -1,0 +1,12 @@
+shape: sequence_diagram
+pipeline: Pipeline Worker
+store: "Wolverine's queue\nin PostgreSQL"
+response: Response Worker
+
+pipeline -> store: "TriageIncident,\ndue after the settle delay"
+store -> pipeline: "TriageIncident:\ntriage, unless more alerts joined"
+response -> store: "ExpireResponseAction,\ndue at the approval deadline"
+store -> response: "ExpireResponseAction:\nexpire, unless decided"
+response -> response: "ExecuteResponseAction:\nrun the approved action"
+response -> store: "ExecuteResponseAction again,\nafter a pause, if it failed"
+store -> response: "ExecuteResponseAction:\nthe next attempt"

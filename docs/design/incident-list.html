@@ -51,6 +51,8 @@
   .toc a { padding: 7px 0 7px 16px; border-left: 2px solid var(--rule); color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.35; }
   .toc a:hover { color: var(--ink); }
   .toc a.active { color: var(--ink); border-left-color: var(--accent); font-weight: 600; }
+  .toc a.sub { padding: 4px 0 4px 30px; font: 12.5px/1.35 var(--font-mono); }
+  h3 .tag { margin-left: 8px; padding: 2px 7px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font: 600 11px/1.4 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; vertical-align: 2px; }
   .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; font-size: 13.5px; align-items: baseline; }
   .facts dt { font: 500 10.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
   .facts dd { margin: 0; }
@@ -404,14 +406,16 @@
 </div>
 
 <script type="module">
-  // Contents: one link per section heading, with the section in view highlighted.
+  // Contents: one link per section heading, with the section in view highlighted. A page whose header says
+  // "toc: deep" also lists its h3 headings, indented, by their data-toc text when they have one.
   const toc = document.querySelector('.toc');
   const links = new Map();
   for (const h of document.querySelectorAll('main h2')) {
     h.id ||= h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const a = document.createElement('a');
     a.href = '#' + h.id;
-    a.textContent = h.textContent;
+    a.textContent = h.dataset.toc || h.textContent;
+    if (h.tagName === 'H3') a.className = 'sub';
     toc.append(a);
     links.set(h, a);
   }

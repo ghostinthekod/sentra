@@ -1,0 +1,18 @@
+shape: sequence_diagram
+pipeline: Pipeline Worker
+incidents: sentra.incidents
+analyst: Analyst API
+projections: Projection Worker
+
+pipeline -> incidents: "IncidentOpened,\nAlertJoinedIncident"
+incidents -> analyst: "incident list,\nincident detail"
+incidents -> projections: "tenant metrics"
+pipeline -> pipeline: "TriageIncident:\na verdict"
+pipeline -> incidents: IncidentTriaged
+incidents -> analyst: "verdict, reasons, trail"
+incidents -> projections: "verdict, time to verdict"
+pipeline -> incidents: "benign: IncidentAutoResolved"
+pipeline -> incidents: "suspicious: IncidentEscalated"
+incidents -> analyst: "opens an escalation"
+analyst -> analyst: "an analyst claims it\nand closes it"
+analyst -> incidents: EscalationClosed

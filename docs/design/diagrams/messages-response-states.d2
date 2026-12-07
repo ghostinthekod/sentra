@@ -1,0 +1,23 @@
+direction: down
+classes: {
+  state: {style: {border-radius: 8; shadow: true}}
+  end: {style: {border-radius: 8; double-border: true}}
+  start: {shape: circle; width: 18; height: 18; label: ""}
+}
+start: {class: start}
+awaiting: "Awaiting approval\nResponseActionHeld" {class: state}
+approved: "Approved\nResponseActionApproved" {class: state}
+blocked: "Blocked\nResponseActionBlocked" {class: end}
+expired: "Expired\nResponseActionExpired" {class: end}
+executed: "Executed\nResponseActionExecuted" {class: end}
+failed: "Failed\nResponseActionFailed" {class: end}
+
+start -> approved: policy approves
+start -> awaiting: policy holds
+start -> blocked: policy blocks
+awaiting -> approved: analyst approves
+awaiting -> blocked: analyst rejects
+awaiting -> expired: deadline passes
+approved -> approved: "attempt failed,\nretried later"
+approved -> executed: "carried\nout"
+approved -> failed: "attempts\nused up"

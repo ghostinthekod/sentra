@@ -1,0 +1,20 @@
+shape: sequence_diagram
+pipeline: Pipeline Worker
+responses: sentra.responses
+response: Response Worker
+analyst: Analyst API
+
+pipeline -> responses: RequestResponseAction
+responses -> response: RequestResponseAction
+response -> response: "the guardrail policy\ndecides"
+response -> responses: "ResponseActionApproved,\nBlocked or Held"
+responses -> analyst: "ResponseActionHeld:\nawaiting approval"
+analyst -> analyst: "an analyst approves\nor rejects"
+analyst -> responses: ApprovalDecided
+responses -> response: ApprovalDecided
+response -> responses: "ResponseActionApproved\nor Blocked"
+response -> response: "ExecuteResponseAction:\nthe executor runs it"
+response -> responses: "ResponseActionExecuted\nor Failed"
+response -> response: "no decision by the deadline:\nExpireResponseAction"
+response -> responses: ResponseActionExpired
+responses -> analyst: "the held action\nleaves the list"

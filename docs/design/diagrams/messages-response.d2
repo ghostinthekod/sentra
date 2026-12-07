@@ -23,9 +23,6 @@ held -> expire: Response Worker\nafter the time limit
 expire -> expired: Response Worker\nstill awaiting
 decided -> approved: Response Worker\napproved
 decided -> blocked: Response Worker\nrejected
-approved -> execute: Response Worker
-same transaction
-execute -> executed: Response Worker
-executor did it
-execute -> failed: Response Worker
-attempts used up
+approved -> execute: Response Worker\nsame transaction
+execute -> executed: Response Worker\nexecutor did it
+execute -> failed: Response Worker\nattempts used up

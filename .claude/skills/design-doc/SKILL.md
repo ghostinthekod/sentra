@@ -37,6 +37,7 @@ View with the `docs` preview server (`.claude/launch.json`, http://localhost:417
    module: Ingestion
    adrs: 0001, 0002           (or "none")
    up: system-overview.html   (the page this one is reached from)
+   toc: deep                  (optional: the contents rail also lists h3 headings; give each a short data-toc text)
    -->
    ```
 3. Write the body with the sections for its kind (below). Every `h2` appears in the contents rail and is numbered by the layout, so headings carry no numbers. Building blocks: `<p class="lead">` for the opening, `<div class="note">` for an aside, `<div class="table"><table>` for tables, `<div class="parts">` with `<a href="page.html"><b>Name</b><span>One line.</span></a>` for a card grid.

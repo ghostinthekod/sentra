@@ -1,0 +1,19 @@
+direction: down
+classes: {
+  state: {style: {border-radius: 8; shadow: true}}
+  start: {shape: circle; width: 18; height: 18; label: ""}
+}
+start: {class: start}
+open: Open {class: state}
+escalated: "Open, escalated" {class: state}
+requested: "Open, response requested" {class: state}
+resolved: Resolved {class: state; style.double-border: true}
+
+start -> open: IncidentOpened
+open -> open: AlertJoinedIncident
+open -> resolved: "benign:\nIncidentAutoResolved"
+open -> escalated: "suspicious:\nIncidentEscalated"
+open -> requested: "malicious:\nResponseActionRequested"
+escalated -> requested: "malicious"
+escalated -> resolved: "benign"
+requested -> resolved: "benign"

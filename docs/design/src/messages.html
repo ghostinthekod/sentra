@@ -6,11 +6,13 @@ updated: 2026-12-07
 module: All
 adrs: 0001, 0002, 0009, 0013, 0015
 up: system-overview.html
+toc: deep
 -->
 <p class="lead">Every message in Sentra on one page: what it is called, what it means, who sends it, who is listening, and who does something about it. A message is either a fact, something that happened, named in the past tense, or a command, a request to do something, named in the imperative.</p>
 
 <h2>How to read this page</h2>
 <ul>
+  <li>Each section is one Kafka topic, or the commands a module sends to itself. It opens with how its messages flow between the hosts, and, where an aggregate changes, the states it goes through. Then each message has an entry of its own, listed in the contents on the left.</li>
   <li><b>Sent by</b>: the host that publishes the message.</li>
   <li><b>Listening</b>: every host whose Kafka listener reads the topic the message is on. A host that listens receives the message even when it does nothing with it.</li>
   <li><b>Reacts</b>: the hosts that have a handler for it, with the handler and what it does. "Nobody yet" means the message is published and waits for a consumer.</li>
@@ -18,6 +20,7 @@ up: system-overview.html
 </ul>
 
 <h2>The flow</h2>
+<p>The whole path on two pages: from an alert to its verdict, and from a request for a response action to its end. The sections below take each part in turn.</p>
 <figure class="diagram" data-d2="diagrams/messages-flow.d2">
   <figcaption>Figure 1. From an alert to what triage makes of it. A box is a fact, a hexagon is a command, an arrow names who reacts and when.</figcaption>
 </figure>
@@ -26,47 +29,182 @@ up: system-overview.html
 </figure>
 
 <h2>Alerts: sentra.alerts</h2>
+<figure class="diagram" data-d2="diagrams/messages-alerts.d2">
+  <figcaption>Figure 3. An alert is stored once and announced; the Pipeline Worker puts it into an incident and schedules its triage.</figcaption>
+</figure>
+
+<h3 id="alert-received" data-toc="AlertReceived"><code>AlertReceived</code><span class="tag">fact</span></h3>
 <div class="table"><table>
-  <tr><th>Message</th><th>Means</th><th>Sent by</th><th>Listening</th><th>Reacts</th></tr>
-  <tr><td><code>AlertReceived</code><br>fact</td><td>An alert from a tenant was accepted and stored.</td><td><a href="./ingestion-api.html">Ingestion API</a></td><td>Pipeline Worker</td><td><b>Pipeline Worker</b>, <code>AlertReceivedHandler</code>: opens an incident for the entity or adds the alert to the open one, and schedules <code>TriageIncident</code>.</td></tr>
+  <tr><th>Means</th><td>An alert from a tenant was accepted and stored.</td></tr>
+  <tr><th>Sent by</th><td><a href="./ingestion-api.html">Ingestion API</a></td></tr>
+  <tr><th>Listening</th><td>Pipeline Worker</td></tr>
+  <tr><th>Reacts</th><td><b>Pipeline Worker</b>, <code>AlertReceivedHandler</code>: opens an incident for the entity or adds the alert to the open one, and schedules <code>TriageIncident</code>.</td></tr>
 </table></div>
 
 <h2>Incidents: sentra.incidents</h2>
+<figure class="diagram" data-d2="diagrams/messages-incidents.d2">
+  <figcaption>Figure 4. The Pipeline Worker announces what happens to an incident; the Analyst API and the Projection Worker keep their own views of it. The Analyst API announces when an escalation is closed.</figcaption>
+</figure>
+<figure class="diagram" data-d2="diagrams/messages-incident-states.d2">
+  <figcaption>Figure 5. The states of an incident in the Incidents module. Only a benign verdict closes it. While it is open, new alerts can join and trigger triage again, so an escalated incident can still be resolved or answered with a response action. An incident is escalated once and asks for a response once.</figcaption>
+</figure>
+<figure class="diagram" data-d2="diagrams/analyst-escalation-lifecycle.d2">
+  <figcaption>Figure 6. The states of an escalation in the Analyst module. The first analyst to claim it holds it, and only that analyst can close it.</figcaption>
+</figure>
+
+<h3 id="incident-opened" data-toc="IncidentOpened"><code>IncidentOpened</code><span class="tag">fact</span></h3>
 <div class="table"><table>
-  <tr><th>Message</th><th>Means</th><th>Sent by</th><th>Listening</th><th>Reacts</th></tr>
-  <tr><td><code>IncidentOpened</code><br>fact</td><td>The first alert about an entity opened an incident.</td><td><a href="./pipeline-worker.html">Pipeline Worker</a></td><td>Analyst API, Projection Worker</td><td><b>Analyst API</b>, <code>IncidentFactsHandler</code>: adds the incident to the tenant's <a href="./incident-list.html">incident list</a> and tells the browsers that watch it.<br><b>Projection Worker</b>, <code>IncidentMetricsHandler</code>: counts the incident in the tenant's metrics.</td></tr>
-  <tr><td><code>IncidentTriaged</code><br>fact</td><td>Triage gave the incident a verdict: benign, suspicious or malicious, with confidence and reasons. It carries the agent's trail and whether the agent or the rules decided.</td><td>Pipeline Worker</td><td>Analyst API, Projection Worker</td><td><b>Analyst API</b>, <code>IncidentFactsHandler</code>: shows the verdict in the incident list and keeps reasons, trail and who decided for the <a href="./incident-detail.html">incident detail</a>.<br><b>Projection Worker</b>, <code>IncidentMetricsHandler</code>: counts the verdict and, for the first one, the time to it.</td></tr>
-  <tr><td><code>AlertJoinedIncident</code><br>fact</td><td>An alert became part of an incident. Published for every alert, the first included.</td><td>Pipeline Worker</td><td>Analyst API, Projection Worker</td><td><b>Analyst API</b>, <code>IncidentFactsHandler</code>: adds the alert to the incident's detail.</td></tr>
-  <tr><td><code>IncidentAutoResolved</code><br>fact</td><td>A benign verdict closed the incident without a human.</td><td>Pipeline Worker</td><td>Analyst API, Projection Worker</td><td><b>Analyst API</b>, <code>IncidentFactsHandler</code>: shows the incident as auto-resolved in the incident list.</td></tr>
-  <tr><td><code>IncidentEscalated</code><br>fact</td><td>A suspicious verdict handed the incident to a human, once per incident.</td><td>Pipeline Worker</td><td>Analyst API, Projection Worker</td><td><b>Analyst API</b>, <code>IncidentEscalatedHandler</code>: opens an escalation, which appears in the tenant's list.</td></tr>
-  <tr><td><code>EscalationClosed</code><br>fact</td><td>An analyst closed an escalation as a true positive or a false positive.</td><td><a href="./analyst-api.html">Analyst API</a></td><td>Analyst API (its own message), Projection Worker</td><td>Nobody yet.</td></tr>
+  <tr><th>Means</th><td>The first alert about an entity opened an incident.</td></tr>
+  <tr><th>Sent by</th><td><a href="./pipeline-worker.html">Pipeline Worker</a></td></tr>
+  <tr><th>Listening</th><td>Analyst API, Projection Worker</td></tr>
+  <tr><th>Reacts</th><td><b>Analyst API</b>, <code>IncidentFactsHandler</code>: adds the incident to the tenant's <a href="./incident-list.html">incident list</a> and tells the browsers that watch it.<br><b>Projection Worker</b>, <code>IncidentMetricsHandler</code>: counts the incident in the tenant's metrics.</td></tr>
+</table></div>
+
+<h3 id="alert-joined-incident" data-toc="AlertJoinedIncident"><code>AlertJoinedIncident</code><span class="tag">fact</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>An alert became part of an incident. Published for every alert, the first included.</td></tr>
+  <tr><th>Sent by</th><td>Pipeline Worker</td></tr>
+  <tr><th>Listening</th><td>Analyst API, Projection Worker</td></tr>
+  <tr><th>Reacts</th><td><b>Analyst API</b>, <code>IncidentFactsHandler</code>: adds the alert to the incident's detail.</td></tr>
+</table></div>
+
+<h3 id="incident-triaged" data-toc="IncidentTriaged"><code>IncidentTriaged</code><span class="tag">fact</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>Triage gave the incident a verdict: benign, suspicious or malicious, with confidence and reasons. It carries the agent's trail and whether the agent or the rules decided.</td></tr>
+  <tr><th>Sent by</th><td>Pipeline Worker</td></tr>
+  <tr><th>Listening</th><td>Analyst API, Projection Worker</td></tr>
+  <tr><th>Reacts</th><td><b>Analyst API</b>, <code>IncidentFactsHandler</code>: shows the verdict in the incident list and keeps reasons, trail and who decided for the <a href="./incident-detail.html">incident detail</a>.<br><b>Projection Worker</b>, <code>IncidentMetricsHandler</code>: counts the verdict and, for the first one, the time to it.</td></tr>
+</table></div>
+
+<h3 id="incident-auto-resolved" data-toc="IncidentAutoResolved"><code>IncidentAutoResolved</code><span class="tag">fact</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>A benign verdict closed the incident without a human.</td></tr>
+  <tr><th>Sent by</th><td>Pipeline Worker</td></tr>
+  <tr><th>Listening</th><td>Analyst API, Projection Worker</td></tr>
+  <tr><th>Reacts</th><td><b>Analyst API</b>, <code>IncidentFactsHandler</code>: shows the incident as auto-resolved in the incident list.</td></tr>
+</table></div>
+
+<h3 id="incident-escalated" data-toc="IncidentEscalated"><code>IncidentEscalated</code><span class="tag">fact</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>A suspicious verdict handed the incident to a human, once per incident.</td></tr>
+  <tr><th>Sent by</th><td>Pipeline Worker</td></tr>
+  <tr><th>Listening</th><td>Analyst API, Projection Worker</td></tr>
+  <tr><th>Reacts</th><td><b>Analyst API</b>, <code>IncidentEscalatedHandler</code>: opens an escalation, which appears in the tenant's list.</td></tr>
+</table></div>
+
+<h3 id="escalation-closed" data-toc="EscalationClosed"><code>EscalationClosed</code><span class="tag">fact</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>An analyst closed an escalation as a true positive or a false positive.</td></tr>
+  <tr><th>Sent by</th><td><a href="./analyst-api.html">Analyst API</a></td></tr>
+  <tr><th>Listening</th><td>Analyst API (its own message), Projection Worker</td></tr>
+  <tr><th>Reacts</th><td>Nobody yet.</td></tr>
 </table></div>
 
 <h2>Responses: sentra.responses</h2>
-<div class="table"><table>
-  <tr><th>Message</th><th>Means</th><th>Sent by</th><th>Listening</th><th>Reacts</th></tr>
-  <tr><td><code>RequestResponseAction</code><br>command</td><td>Answer this incident's entity with a response action. Sent once per incident, on its first malicious verdict.</td><td>Pipeline Worker</td><td>Response Worker, Analyst API</td><td><b>Response Worker</b>, <code>RequestResponseActionHandler</code>: creates the response action and has the tenant's guardrail policy decide.</td></tr>
-  <tr><td><code>ResponseActionApproved</code><br>fact</td><td>The action may run: the policy approved it, or an analyst did.</td><td><a href="./response-worker.html">Response Worker</a></td><td>Response Worker (its own message), Analyst API</td><td>Nobody. The worker executes the action because of its own command <code>ExecuteResponseAction</code>, not by reading this.</td></tr>
-  <tr><td><code>ResponseActionBlocked</code><br>fact</td><td>The action must not run: the policy blocked it, or an analyst rejected it. The end of the action.</td><td>Response Worker</td><td>Response Worker (its own message), Analyst API</td><td>Nobody yet.</td></tr>
-  <tr><td><code>ResponseActionHeld</code><br>fact</td><td>The policy left the action to an analyst: it waits for approval until its approval deadline, which it carries.</td><td>Response Worker</td><td>Response Worker (its own message), Analyst API</td><td><b>Analyst API</b>, <code>ResponseActionHeldHandler</code>: keeps the held action, which appears in the tenant's list of actions awaiting approval and is pushed to the <a href="./approvals-screen.html">approvals screen</a>.</td></tr>
-  <tr><td><code>ResponseActionExpired</code><br>fact</td><td>Nobody decided on a held action within the tenant's approval time limit. The end of the action.</td><td>Response Worker</td><td>Response Worker (its own message), Analyst API</td><td><b>Analyst API</b>, <code>ResponseActionExpiredHandler</code>: marks the held action expired, so it leaves the list and takes no decision.</td></tr>
-  <tr><td><code>ResponseActionExecuted</code><br>fact</td><td>The executor carried out the approved action in the tenant's environment. The end of the action.</td><td>Response Worker</td><td>Response Worker (its own message), Analyst API</td><td>Nobody yet.</td></tr>
-  <tr><td><code>ResponseActionFailed</code><br>fact</td><td>The executor could not carry out the approved action in the attempts allowed. The action did not run. The end of the action.</td><td>Response Worker</td><td>Response Worker (its own message), Analyst API</td><td>Nobody yet.</td></tr>
-  <tr><td><code>ApprovalDecided</code><br>fact</td><td>An analyst approved or rejected a held action.</td><td>Analyst API</td><td>Response Worker, Analyst API (its own message)</td><td><b>Response Worker</b>, <code>ApprovalDecidedHandler</code>: makes the action approved or blocked and announces it. A decision on an action that no longer waits changes nothing.</td></tr>
-</table></div>
+<figure class="diagram" data-d2="diagrams/messages-responses.d2">
+  <figcaption>Figure 7. A response action from its request to its end. The guardrail policy decides first; a held action waits for an analyst's decision or its deadline; an approved action goes to the executor.</figcaption>
+</figure>
+<figure class="diagram" data-d2="diagrams/messages-response-states.d2">
+  <figcaption>Figure 8. The states of a response action in the Response module. Each state shows the fact announced on entering it; a failed attempt is only an entry in the audit log. A double border is an end: the action changes no more.</figcaption>
+</figure>
+<figure class="diagram" data-d2="diagrams/messages-held-action-states.d2">
+  <figcaption>Figure 9. The states of a held action in the Analyst module: its copy of a response action awaiting approval, as analysts see it.</figcaption>
+</figure>
 <p>The designs: <a href="./response.html">Response module</a> for the policy's decision, <a href="./approval.html">approval</a> for the analyst's, <a href="./execution.html">execution</a> for carrying the action out.</p>
 
-<h2>Inside one module</h2>
-<p>These never leave the host that sends them.</p>
+<h3 id="request-response-action" data-toc="RequestResponseAction"><code>RequestResponseAction</code><span class="tag">command</span></h3>
 <div class="table"><table>
-  <tr><th>Message</th><th>Means</th><th>Sent by</th><th>Reacts</th></tr>
-  <tr><td><code>TriageIncident</code><br>command</td><td>Triage this incident, which held this many alerts when the command was sent. Delivered a settle delay later from a queue Wolverine keeps in PostgreSQL.</td><td>Pipeline Worker, to itself</td><td><b>Pipeline Worker</b>, <code>TriageIncidentHandler</code>: asks the triage engine for a verdict and records it, unless more alerts joined since.</td></tr>
-  <tr><td><code>ExpireResponseAction</code><br>command</td><td>Expire this held action if it still awaits approval. Delivered when the tenant's approval time limit has passed, from a queue Wolverine keeps in PostgreSQL.</td><td>Response Worker, to itself</td><td><b>Response Worker</b>, <code>ExpireResponseActionHandler</code>: expires the action and announces it, unless an analyst decided since.</td></tr>
-  <tr><td><code>ExecuteResponseAction</code><br>command</td><td>Have the executor carry out this action if it is approved. Sent when the action becomes approved, and again after a pause when the executor could not carry it out.</td><td>Response Worker, to itself</td><td><b>Response Worker</b>, <code>ExecuteResponseActionHandler</code>: asks the executor and records the action as executed, or counts the failed attempt and, after the last one, records it as failed.</td></tr>
+  <tr><th>Means</th><td>Answer this incident's entity with a response action. Sent once per incident, on its first malicious verdict.</td></tr>
+  <tr><th>Sent by</th><td>Pipeline Worker</td></tr>
+  <tr><th>Listening</th><td>Response Worker, Analyst API</td></tr>
+  <tr><th>Reacts</th><td><b>Response Worker</b>, <code>RequestResponseActionHandler</code>: creates the response action and has the tenant's guardrail policy decide.</td></tr>
+</table></div>
+
+<h3 id="response-action-approved" data-toc="ResponseActionApproved"><code>ResponseActionApproved</code><span class="tag">fact</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>The action may run: the policy approved it, or an analyst did.</td></tr>
+  <tr><th>Sent by</th><td><a href="./response-worker.html">Response Worker</a></td></tr>
+  <tr><th>Listening</th><td>Response Worker (its own message), Analyst API</td></tr>
+  <tr><th>Reacts</th><td>Nobody. The worker executes the action because of its own command <code>ExecuteResponseAction</code>, not by reading this.</td></tr>
+</table></div>
+
+<h3 id="response-action-blocked" data-toc="ResponseActionBlocked"><code>ResponseActionBlocked</code><span class="tag">fact</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>The action must not run: the policy blocked it, or an analyst rejected it. The end of the action.</td></tr>
+  <tr><th>Sent by</th><td>Response Worker</td></tr>
+  <tr><th>Listening</th><td>Response Worker (its own message), Analyst API</td></tr>
+  <tr><th>Reacts</th><td>Nobody yet.</td></tr>
+</table></div>
+
+<h3 id="response-action-held" data-toc="ResponseActionHeld"><code>ResponseActionHeld</code><span class="tag">fact</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>The policy left the action to an analyst: it waits for approval until its approval deadline, which it carries.</td></tr>
+  <tr><th>Sent by</th><td>Response Worker</td></tr>
+  <tr><th>Listening</th><td>Response Worker (its own message), Analyst API</td></tr>
+  <tr><th>Reacts</th><td><b>Analyst API</b>, <code>ResponseActionHeldHandler</code>: keeps the held action, which appears in the tenant's list of actions awaiting approval and is pushed to the <a href="./approvals-screen.html">approvals screen</a>.</td></tr>
+</table></div>
+
+<h3 id="approval-decided" data-toc="ApprovalDecided"><code>ApprovalDecided</code><span class="tag">fact</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>An analyst approved or rejected a held action.</td></tr>
+  <tr><th>Sent by</th><td>Analyst API</td></tr>
+  <tr><th>Listening</th><td>Response Worker, Analyst API (its own message)</td></tr>
+  <tr><th>Reacts</th><td><b>Response Worker</b>, <code>ApprovalDecidedHandler</code>: makes the action approved or blocked and announces it. A decision on an action that no longer waits changes nothing.</td></tr>
+</table></div>
+
+<h3 id="response-action-expired" data-toc="ResponseActionExpired"><code>ResponseActionExpired</code><span class="tag">fact</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>Nobody decided on a held action within the tenant's approval time limit. The end of the action.</td></tr>
+  <tr><th>Sent by</th><td>Response Worker</td></tr>
+  <tr><th>Listening</th><td>Response Worker (its own message), Analyst API</td></tr>
+  <tr><th>Reacts</th><td><b>Analyst API</b>, <code>ResponseActionExpiredHandler</code>: marks the held action expired, so it leaves the list and takes no decision.</td></tr>
+</table></div>
+
+<h3 id="response-action-executed" data-toc="ResponseActionExecuted"><code>ResponseActionExecuted</code><span class="tag">fact</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>The executor carried out the approved action in the tenant's environment. The end of the action.</td></tr>
+  <tr><th>Sent by</th><td>Response Worker</td></tr>
+  <tr><th>Listening</th><td>Response Worker (its own message), Analyst API</td></tr>
+  <tr><th>Reacts</th><td>Nobody yet.</td></tr>
+</table></div>
+
+<h3 id="response-action-failed" data-toc="ResponseActionFailed"><code>ResponseActionFailed</code><span class="tag">fact</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>The executor could not carry out the approved action in the attempts allowed. The action did not run. The end of the action.</td></tr>
+  <tr><th>Sent by</th><td>Response Worker</td></tr>
+  <tr><th>Listening</th><td>Response Worker (its own message), Analyst API</td></tr>
+  <tr><th>Reacts</th><td>Nobody yet.</td></tr>
+</table></div>
+
+<h2>Inside one module</h2>
+<p>These never leave the host that sends them. Two of them are delivered later, from a queue Wolverine keeps in PostgreSQL, so a restart does not lose them.</p>
+<figure class="diagram" data-d2="diagrams/messages-self.d2">
+  <figcaption>Figure 10. The commands a worker sends to itself: triage after the settle delay, expiry at the approval deadline, and execution, again after a pause when an attempt failed.</figcaption>
+</figure>
+
+<h3 id="triage-incident" data-toc="TriageIncident"><code>TriageIncident</code><span class="tag">command</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>Triage this incident, which held this many alerts when the command was sent. Delivered a settle delay later.</td></tr>
+  <tr><th>Sent by</th><td>Pipeline Worker, to itself</td></tr>
+  <tr><th>Reacts</th><td><b>Pipeline Worker</b>, <code>TriageIncidentHandler</code>: asks the triage engine for a verdict and records it, unless more alerts joined since.</td></tr>
+</table></div>
+
+<h3 id="expire-response-action" data-toc="ExpireResponseAction"><code>ExpireResponseAction</code><span class="tag">command</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>Expire this held action if it still awaits approval. Delivered when the tenant's approval time limit has passed.</td></tr>
+  <tr><th>Sent by</th><td>Response Worker, to itself</td></tr>
+  <tr><th>Reacts</th><td><b>Response Worker</b>, <code>ExpireResponseActionHandler</code>: expires the action and announces it, unless an analyst decided since.</td></tr>
+</table></div>
+
+<h3 id="execute-response-action" data-toc="ExecuteResponseAction"><code>ExecuteResponseAction</code><span class="tag">command</span></h3>
+<div class="table"><table>
+  <tr><th>Means</th><td>Have the executor carry out this action if it is approved. Sent when the action becomes approved, and again after a pause when the executor could not carry it out.</td></tr>
+  <tr><th>Sent by</th><td>Response Worker, to itself</td></tr>
+  <tr><th>Reacts</th><td><b>Response Worker</b>, <code>ExecuteResponseActionHandler</code>: asks the executor and records the action as executed, or counts the failed attempt and, after the last one, records it as failed.</td></tr>
 </table></div>
 
 <h2>Domain events behind the messages</h2>
-<p>An aggregate raises a domain event when it changes. The Application layer of its module translates the event into the message above; the two often share a name and live in different projects (ADR 0009).</p>
+<p>An aggregate raises a domain event when it changes. The Application layer of its module translates the event into the message above; the two often share a name and live in different projects (ADR 0009). The state diagrams above show which change raises which event.</p>
 <div class="table"><table>
   <tr><th>Module</th><th>Aggregate</th><th>Domain event</th><th>Becomes</th></tr>
   <tr><td rowspan="6"><a href="./incidents.html">Incidents</a></td><td rowspan="6"><code>Incident</code></td><td><code>IncidentOpened</code></td><td><code>IncidentOpened</code></td></tr>
@@ -95,9 +233,9 @@ up: system-overview.html
 
 <h2>Not built yet</h2>
 <ul>
-  <li>Notifications: the <a href="./projection-worker.html">Projection Worker</a> turns facts into metrics only. Most "nobody yet" rows above wait for a consumer such as a notification.</li>
+  <li>Notifications: the <a href="./projection-worker.html">Projection Worker</a> turns facts into metrics only. Most "nobody yet" entries above wait for a consumer such as a notification.</li>
   <li>The Pipeline Worker does not listen to <code>sentra.incidents</code>, so an incident does not learn that its escalation was closed.</li>
 </ul>
 
 <h2>Keeping this page true</h2>
-<p>The names follow "Naming events" in <code>CLAUDE.md</code>. An architecture test, <code>ContractMessageTests</code>, checks that every message in <code>Sentra.Contracts</code> is a sealed record with a tenant and an identity of its own. Who listens and who reacts is not checked by a test: a change that adds a message, a listener or a handler updates this page in the same change.</p>
+<p>The names follow "Naming events" in <code>CLAUDE.md</code>. An architecture test, <code>ContractMessageTests</code>, checks that every message in <code>Sentra.Contracts</code> is a sealed record with a tenant and an identity of its own. Who listens and who reacts is not checked by a test: a change that adds a message, a listener or a handler updates this page in the same change, and the diagrams of its section with it.</p>

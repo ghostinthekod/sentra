@@ -9,6 +9,7 @@
 //   module: Ingestion
 //   adrs: 0001, 0002           (numbers of files in docs/adr/)
 //   up: system-overview.html   (optional: the page this one is reached from)
+//   toc: deep                  (optional: the contents rail also lists the h3 headings)
 //   -->
 // The build wraps the fragment in src/_layout.html (styles and scripts), and replaces every
 //   <figure class="diagram" data-d2="diagrams/name.d2"> ... </figure>
@@ -110,6 +111,7 @@ for (const page of pages) {
     module: escape(meta.module ?? 'All'),
     adrs,
     up: backLink(meta.up),
+    tocHeadings: meta.toc === 'deep' ? 'main h2, main h3' : 'main h2',
     content,
   }));
   console.log(`${page}: built, ${diagrams} diagram(s)`);
@@ -156,6 +158,7 @@ function writeContents() {
     module: 'All',
     adrs: `${adrFiles.length} decisions`,
     up: '',
+    tocHeadings: 'main h2',
     content,
   }));
   console.log(`${CONTENTS}: built, ${built.length} page(s), ${adrFiles.length} ADR(s)`);

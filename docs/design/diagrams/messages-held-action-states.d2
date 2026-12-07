@@ -1,0 +1,16 @@
+direction: down
+classes: {
+  state: {style: {border-radius: 8; shadow: true}}
+  end: {style: {border-radius: 8; double-border: true}}
+  start: {shape: circle; width: 18; height: 18; label: ""}
+}
+start: {class: start}
+awaiting: Awaiting approval {class: state}
+approved: Approved {class: end}
+rejected: Rejected {class: end}
+expired: Expired {class: end}
+
+start -> awaiting: ResponseActionHeld
+awaiting -> approved: "analyst approves:\nApprovalDecided"
+awaiting -> rejected: "analyst rejects:\nApprovalDecided"
+awaiting -> expired: ResponseActionExpired

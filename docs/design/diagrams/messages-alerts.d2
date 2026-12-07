@@ -1,0 +1,10 @@
+shape: sequence_diagram
+ingestion: Ingestion API
+alerts: sentra.alerts
+pipeline: Pipeline Worker
+
+ingestion -> ingestion: "stores the alert,\nonce per alert id"
+ingestion -> alerts: AlertReceived
+alerts -> pipeline: AlertReceived
+pipeline -> pipeline: "opens an incident\nor joins the open one"
+pipeline -> pipeline: "schedules TriageIncident\nafter the settle delay"
