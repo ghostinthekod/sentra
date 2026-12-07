@@ -1,0 +1,27 @@
+{
+  "Incidents": {
+    "Triage": {
+      "AgentTimeout": "00:01:30",
+      "ConfidenceThreshold": 0.7,
+      "Model": {
+        "Provider": "Claude"
+      },
+      "Claude": {
+        "Model": "claude-haiku-5-5",
+        "MaxOutputTokens": 16000
+      },
+      "Ollama": {
+        "Endpoint": "http://localhost:11434",
+        "Model": "gpt-oss:latest"
+      }
+    }
+  },
+  "Evaluation": {
+    "PricedModel": "claude-haiku-5-5",
+    "InputPricePerMillionTokens": 0.10,
+    "OutputPricePerMillionTokens": 0.50,
+    "InputTokensPerRequest": 1500,
+    "OutputTokensPerRequest": 400,
+    "TypicalRequestsPerIncident": 2
+  }
+}
