@@ -1,0 +1,9 @@
+# ADR 0027: azd reads the AppHost's app model in publish mode and provisions Container Apps, Event Hubs, PostgreSQL
+# flexible server and Application Insights from it. `azd up` asks for the subscription, region and the postgres-user and
+# postgres-password parameters; the AppHost's SignIn settings must name the Entra ID directory first.
+name: sentra
+services:
+  app:
+    language: dotnet
+    project: ./src/Sentra.AppHost/Sentra.AppHost.csproj
+    host: containerapp

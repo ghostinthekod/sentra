@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Host plumbing: how a host signs in to its Kafka broker, added after the module's own messaging setup (ADR 0027). Knows no module. -->
+
+  <ItemGroup>
+    <PackageReference Include="WolverineFx.Kafka" />
+    <PackageReference Include="Azure.Identity" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The tests build a token from a credential they control. -->
+    <InternalsVisibleTo Include="Sentra.Tests.KafkaSignIn" />
+  </ItemGroup>
+
+</Project>
