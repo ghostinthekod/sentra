@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <!-- The Graph executor's client secret, if any, is kept in user secrets, outside the repository (ADR 0025). -->
+    <UserSecretsId>sentra-response-host</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sentra.Response.Infrastructure\Sentra.Response.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Sentra.ServiceDefaults\Sentra.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\..\Sentra.KafkaSignIn\Sentra.KafkaSignIn.csproj" />
+    <ProjectReference Include="..\..\Sentra.DeadLetters\Sentra.DeadLetters.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The integration tests start this host in-process. -->
+    <InternalsVisibleTo Include="Sentra.Tests.Response" />
+  </ItemGroup>
+
+</Project>
