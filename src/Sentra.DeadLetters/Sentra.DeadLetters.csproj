@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Host plumbing every Kafka-listening host shares: its own dead letters for an operator (ADR 0026). Knows no module. -->
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WolverineFx" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sentra.ServiceDefaults\Sentra.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>
