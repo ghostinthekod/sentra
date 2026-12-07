@@ -66,6 +66,60 @@ public sealed record IncidentEscalated(
 </table></div>
 <p>A host that listens to a topic receives everything on it, including what it published itself. Wolverine passes over a message the host has no handler for. A fact with no handler yet is still worth publishing: the topic keeps it, and a future consumer can read it from the start.</p>
 
+<h2>Following the messages, topic by topic</h2>
+<p>The table says who sends and who handles; these diagrams say in what order. First the whole path in two halves, from an alert to its verdict and from a request for a response action to how it ends. Then each topic on its own, as a sequence between the hosts. The same diagrams, with an entry per message, are in the design reference <a href="../design/messages.html">Events and commands</a>.</p>
+<figure class="diagram" data-d2="../design/diagrams/messages-flow.d2">
+  <figcaption>Figure 2. From an alert to what triage makes of it. A box is a fact, a hexagon is a command, an arrow names who reacts and when.</figcaption>
+</figure>
+<figure class="diagram" data-d2="../design/diagrams/messages-response.d2">
+  <figcaption>Figure 3. From the request for a response action to how it ends: blocked, expired, executed or failed.</figcaption>
+</figure>
+
+<h3>sentra.alerts</h3>
+<p>One message, one hop. The Ingestion API stores the alert and announces it; the Pipeline Worker turns it into incident work and sets a timer for the triage.</p>
+<figure class="diagram" data-d2="../design/diagrams/messages-alerts.d2">
+  <figcaption>Figure 4. An alert is stored once and announced; the Pipeline Worker puts it into an incident and schedules its triage.</figcaption>
+</figure>
+
+<h3>sentra.incidents</h3>
+<p>The Pipeline Worker is the only one that changes an incident; it announces each change. The Analyst API and the Projection Worker each build their own view from those facts, and the Analyst API announces when an analyst closes an escalation.</p>
+<figure class="diagram" data-d2="../design/diagrams/messages-incidents.d2">
+  <figcaption>Figure 5. The Pipeline Worker announces what happens to an incident; the Analyst API and the Projection Worker keep their own views of it.</figcaption>
+</figure>
+
+<h3>sentra.responses</h3>
+<p>The one topic where messages go both ways: the Response Worker announces what happened to an action, and the Analyst API answers a held one with <code>ApprovalDecided</code>.</p>
+<figure class="diagram" data-d2="../design/diagrams/messages-responses.d2">
+  <figcaption>Figure 6. A response action from its request to its end. The guardrail policy decides first; a held action waits for an analyst's decision or its deadline; an approved action goes to the executor.</figcaption>
+</figure>
+
+<h2>How the state changes</h2>
+<p>A fact is announced because an aggregate changed. Each aggregate method checks that the change is allowed in the current state, makes it, and raises the domain event that becomes the message. These diagrams are those rules drawn out: a state is a value of the aggregate's status, an arrow is a method that may move it on, and its label is what it announces.</p>
+
+<h3>An incident, in the Incidents module</h3>
+<figure class="diagram" data-d2="../design/diagrams/messages-incident-states.d2">
+  <figcaption>Figure 7. Only a benign verdict closes an incident. While it is open, new alerts can join and trigger triage again, so an escalated incident can still be resolved or answered with a response action. It is escalated once and asks for a response once.</figcaption>
+</figure>
+<p>In code these are <code>Incident.TryAdd</code> and <code>Incident.TryRecordVerdict</code>. "Escalated" and "response requested" are not values of <code>IncidentStatus</code>, which knows only <code>Open</code> and <code>Resolved</code>: they are the moments <code>EscalatedAt</code> and <code>ResponseRequestedAt</code>, which is what makes "once" hold.</p>
+
+<h3>An escalation, in the Analyst module</h3>
+<figure class="diagram" data-d2="../design/diagrams/analyst-escalation-lifecycle.d2">
+  <figcaption>Figure 8. The first analyst to claim an escalation holds it, and only that analyst can close it.</figcaption>
+</figure>
+<p><code>Escalation.Claim</code> and <code>Escalation.Close</code> answer with a result instead of throwing: <code>ClaimedByAnother</code> or <code>NotClaimedByThisAnalyst</code> is an expected outcome, which the endpoint turns into a 409 Conflict.</p>
+
+<h3>A response action, in the Response module</h3>
+<figure class="diagram" data-d2="../design/diagrams/messages-response-states.d2">
+  <figcaption>Figure 9. Each state shows the fact announced on entering it; a failed attempt is only an entry in the audit log. A double border is an end: the action changes no more.</figcaption>
+</figure>
+<p>The guardrail policy picks the first state when the action is created. After that, <code>Approve</code>, <code>Reject</code>, <code>Expire</code>, <code>RecordExecution</code> and <code>RecordFailedAttempt</code> move it on. Each refuses when the action is no longer where it must be, which is how a late approval or a second expiry changes nothing.</p>
+
+<h3>A held action, in the Analyst module</h3>
+<figure class="diagram" data-d2="../design/diagrams/messages-held-action-states.d2">
+  <figcaption>Figure 10. The Analyst module's own copy of a response action awaiting approval, as analysts see it.</figcaption>
+</figure>
+<p>The Analyst module keeps its own <code>HeldResponseAction</code> rather than asking the Response module (ADR 0014): it lives from <code>ResponseActionHeld</code> and <code>ResponseActionExpired</code>, and an analyst's decision on it becomes <code>ApprovalDecided</code>.</p>
+
 <h2>Topics, keys and order</h2>
 <ul>
   <li><b>Three topics</b>, named in <code>Topics.cs</code>: <code>sentra.alerts</code>, <code>sentra.incidents</code>, <code>sentra.responses</code>. Each has 12 partitions and is created by whichever host starts first (<code>AutoProvision</code>).</li>
@@ -79,7 +133,7 @@ public sealed record IncidentEscalated(
 <h2>Never lost: the outbox</h2>
 <p>The classic bug of event-driven systems is the dual write: save to the database, then publish, and crash in between. Sentra never does two writes. A handler stores its outgoing messages in the same database transaction as its data.</p>
 <figure class="diagram" data-d2="diagrams/outbox.d2">
-  <figcaption>Figure 2. The outbox on the sending side and the inbox on the receiving side.</figcaption>
+  <figcaption>Figure 11. The outbox on the sending side and the inbox on the receiving side.</figcaption>
 </figure>
 <p>In code, the Application layer sees only a small port. This is the Incidents one:</p>
 <pre><code>public interface IIncidentsUnitOfWork
@@ -122,7 +176,10 @@ await transaction.CommitAsync(ct);</code></pre>
 
 <h2>Messages a module sends itself</h2>
 <figure class="diagram" data-d2="diagrams/self-messages.d2">
-  <figcaption>Figure 3. Commands that never leave their host. They are stored in PostgreSQL, so a restart does not lose a scheduled one.</figcaption>
+  <figcaption>Figure 12. Commands that never leave their host. They are stored in PostgreSQL, so a restart does not lose a scheduled one.</figcaption>
+</figure>
+<figure class="diagram" data-d2="../design/diagrams/messages-self.d2">
+  <figcaption>Figure 13. The same commands in time: triage after the settle delay, expiry at the approval deadline, and execution, again after a pause when an attempt failed.</figcaption>
 </figure>
 <p>These three commands are records in the module's Application project, not in the contracts, because no other module may send or see them. They are how Sentra does timers and follow-up work: instead of a background loop that scans for due rows, the handler that creates the need also schedules the message that will meet it, in the same transaction. <code>options.Policies.UseDurableLocalQueues()</code> is the line that makes them survive a restart.</p>
 
